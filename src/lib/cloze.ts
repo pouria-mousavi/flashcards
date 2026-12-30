@@ -44,16 +44,20 @@ export function wordIndex(sentence: string, word: string) {
 
 export function reviewState(history: Review[]) {
   let step = 0;
-  let latest: string | null = null;
+  let due = '';
   for (const row of history) {
     if (row.result === null || !row.rated_at || row.skip_state) continue;
+    const day = studyDay(Date.parse(row.rated_at));
+    // Optional early recall earns daily credit but can't push out a review.
+    // A miss still needs a same-day retry. Use the server's rating date so
+    // an interrupted card answered on its due day counts as a normal review.
+    if (row.result && day < due) continue;
     step = row.result ? Math.min(step + 1, intervals.length - 1) : 0;
-    latest = row.rated_at;
+    const date = new Date(day);
+    date.setUTCDate(date.getUTCDate() + intervals[step]);
+    due = date.toISOString().slice(0, 10);
   }
-  if (!latest) return { percent: 0, due: '' };
-  const date = new Date(studyDay(Date.parse(latest)));
-  date.setUTCDate(date.getUTCDate() + intervals[step]);
-  return { percent: step * 25, due: date.toISOString().slice(0, 10) };
+  return { percent: step * 25, due };
 }
 
 export function groupHistory(rows: Review[]) {
@@ -80,7 +84,9 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
   type Candidate = { word: Word; used: Set<string>; revision: number; due: string; last: string };
   const ready: Candidate[] = [];
   const fresh: Candidate[] = [];
+  const optional: Candidate[] = [];
   const paused: Review[] = [];
+  const pausedReviews = new Set<string>();
   let mastered = 0;
   let known = 0;
   let depleted = 0;
@@ -94,26 +100,36 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
     }
     const state = reviewState(history);
     if (state.percent === 100) mastered++;
+    const early = state.due > day;
+    if (early && (!nextDay || state.due < nextDay)) nextDay = state.due;
     // An interrupted prompt is the same attempt, even after a device switch.
     if (last?.result === null) {
       paused.push(last);
+      if (!early && last.revision > 1) pausedReviews.add(word.key);
       continue;
     }
-    if (state.due > day) {
-      if (!nextDay || state.due < nextDay) nextDay = state.due;
-      continue;
-    }
+    if (early && (reviewOnly || studied.has(word.key))) continue;
     const used = new Set(history.map(r => identity(r.sentence)));
-    if (!word.sentences.some(s => !used.has(identity(s.sentence)))) {
+    let remaining = 0;
+    for (const s of word.sentences) {
+      if (!used.has(identity(s.sentence)) && ++remaining === (early ? 2 : 1)) break;
+    }
+    if (!remaining) {
       depleted++;
       continue;
     }
     const candidate = { word, used, revision: (last?.revision ?? 0) + 1, due: state.due, last: last?.rated_at ?? '' };
-    if (last) ready.push(candidate);
+    // Save at least one unused sentence for the scheduled review.
+    if (early) {
+      if (remaining > 1) optional.push(candidate);
+    } else if (last) ready.push(candidate);
     else fresh.push(candidate);
   }
   ready.sort((a, b) => a.due.localeCompare(b.due) || a.last.localeCompare(b.last));
-  const pending = paused.filter(r => !reviewOnly || r.revision > 1);
+  const pending = paused.filter(r => !reviewOnly || pausedReviews.has(r.word));
+  const extraPractice = !reviewOnly && !ready.length && !fresh.length &&
+    !paused.some(r => r.revision === 1 || pausedReviews.has(r.word)) && !!(optional.length || pending.length);
+  if (extraPractice) optional.sort((a, b) => a.last.localeCompare(b.last) || a.due.localeCompare(b.due));
   const round: Review[] = [];
   const inRound = new Set<string>();
   const projected = new Set(studied);
@@ -132,7 +148,8 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
   // Give new words a turn even when the last five answers were all misses.
   const due = ready.filter(r => !studied.has(r.word.key));
   const misses = ready.filter(r => studied.has(r.word.key));
-  const candidates = reviewOnly ? ready : [...due, ...misses.slice(0, 2), ...fresh, ...misses.slice(2)];
+  const candidates = reviewOnly ? ready : extraPractice ? optional
+    : [...due, ...misses.slice(0, 2), ...fresh, ...misses.slice(2)];
   for (const { word, used, revision } of candidates) {
     if (filled()) break;
     const available = (s: Sentence) => !used.has(identity(s.sentence)) && !inRound.has(identity(s.sentence));
@@ -145,7 +162,7 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
   }
   return {
     round, studiedToday: studied.size, known,
-    reviews: ready.length + paused.filter(r => r.revision > 1).length,
+    reviews: ready.length + pausedReviews.size, extraPractice,
     started: groups.size, mastered, depleted, nextDay,
   };
 }

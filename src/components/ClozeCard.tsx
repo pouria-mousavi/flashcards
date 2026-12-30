@@ -6,16 +6,18 @@ import { playTTS, stopTTS } from '../lib/tts';
 interface Props {
   word: Word;
   current: Review;
+  today: string;
   past: Review[];
   busy: boolean;
   onRate: (rating: boolean | 'known') => void;
 }
 
-export default function ClozeCard({ word, current, past, busy, onRate }: Props) {
+export default function ClozeCard({ word, current, today, past, busy, onRate }: Props) {
   const [back, setBack] = useState(false);
   const [before, after] = splitSentence(current);
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
-  const { percent } = reviewState(past);
+  const { percent, due } = reviewState(past);
+  const early = due > today;
   const revealed = useRef(false);
   const play = useCallback(() => {
     void playTTS(current.sentence, 'sv', current.answer);
@@ -63,7 +65,7 @@ export default function ClozeCard({ word, current, past, busy, onRate }: Props) 
       } else if (Math.hypot(dx, dy) < 10) flip();
     }}>
       <div className="sc-meta">
-        <span className="sc-label">{past.length ? 'Review' : 'New word'}</span>
+        <span className="sc-label">{early ? 'Extra practice' : due ? 'Review' : 'New word'}</span>
         <span className="sc-mastery" aria-label={percent + '% mastered'}>
           {[25, 50, 75, 100].map(level => <i key={level} data-on={level <= percent} />)}
           {percent}%

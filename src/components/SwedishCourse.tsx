@@ -174,6 +174,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
             </button>
           </div>
           <p className="sc-fine">{plan.known === course.length ? 'All words marked known. Restore any of them in My words.'
+            : plan.extraPractice ? 'All caught up. Extra practice counts toward today’s goal.'
             : plan.depleted > 0 ? 'Some words are waiting for fresh sentences. Your progress is saved.'
             : !plan.round.length && plan.nextDay ? 'Next review on ' + new Date(plan.nextDay).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
             : 'Flashcards · Up to 5 words per round'}</p>
@@ -192,15 +193,17 @@ export default function SwedishCourse({ role }: { role: Role }) {
           <p role="status">You already reviewed this word on another device.</p>
           <button className="sc-button" onClick={home}>Back home</button>
         </section> : <ClozeCard key={current.word} word={words.get(current.word)!} current={current}
-          past={past} busy={busy} onRate={rate}/>}
+          today={today} past={past} busy={busy} onRate={rate}/>}
       </>}
       {view === 'done' && round && <section className="sc-finish">
         <span className="sc-stamp"><Check size={30}/></span>
         <h1>{metGoal && round.startCount < dailyGoal ? 'Daily goal reached!' : 'Round complete'}</h1>
-        <p>{plan.studiedToday} / {dailyGoal} words today. {round.skipped > 0
+        <p>{plan.studiedToday} / {dailyGoal} words today. {plan.extraPractice
+          ? 'Reviews complete. You can practise more with fresh sentences.'
+          : round.skipped > 0
           ? 'You can restore known words in My words.'
           : metGoal ? 'Take a break or keep going.' : 'Every new review gives you a different sentence for that word.'}</p>
-        {plan.round.length > 0 && <button className="sc-button" disabled={!canPlay} onClick={() => start(false)}>{metGoal ? 'Keep playing' : 'Next round'}<ArrowRight size={18}/></button>}
+        {plan.round.length > 0 && <button className="sc-button" disabled={!canPlay} onClick={() => start(false)}>{metGoal ? 'Keep playing' : plan.extraPractice ? 'Extra practice' : 'Next round'}<ArrowRight size={18}/></button>}
         <button className="sc-button sc-outline" disabled={busy} onClick={home}><ArrowLeft size={18}/>Back home</button>
       </section>}
       {view === 'library' && <CourseLibrary rows={rows ?? []} onClose={home} onRestore={restore} busy={busy} />}

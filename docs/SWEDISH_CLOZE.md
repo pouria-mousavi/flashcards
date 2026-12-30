@@ -15,8 +15,15 @@ Review still offers all eligible retries in order.
 
 The goal is 20 distinct words per Stockholm day. Both new and reviewed words count.
 Repeat answers, flips and skips do not add extra points. At 20 words, **Keep playing**
-offers more rounds while fresh or due words remain. No timer stops a round.
+offers more rounds. No timer stops a round.
 Missing a day leaves due dates intact and adds nothing to the next day's goal.
+
+Once you finish all due and new words, **Play** offers **Extra practice** with
+words you haven't practised today, starting with the least recently seen.
+These cards count toward the goal. Correct answers before the due date keep the
+same mastery level and review date. **Again** always schedules a same-day retry.
+An extra card answered on or after its due date counts as a regular review.
+The last unused sentence for each target is saved for its scheduled review.
 
 Read the Swedish sentence and English translation and think of the missing word.
 Tap or swipe to reveal and hear the completed Swedish sentence. The back shows

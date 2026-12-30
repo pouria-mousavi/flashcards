@@ -5,6 +5,7 @@ import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import { createElement, act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { course } from '../src/data/swedishCourse.ts';
 
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
   url: 'https://test.local/', pretendToBeVisual: true,
@@ -299,4 +300,32 @@ test('the 20-word goal is a milestone, never a lock', async () => {
   assert.equal(button('Play').disabled, false);
   assert.equal(host.querySelector('.sc-track div').style.width, '100%');
   assert.equal(host.querySelector('[role=timer]'), null);
+});
+
+test('a quiet day offers extra practice under Play without opening Review', async () => {
+  for (const word of course) {
+    for (let i = 0; i < 2; i++) {
+      rows.push({ ...word.sentences[i], word: word.key, revision: i + 1, result: true,
+        rated_at: new Date(Date.now() - (5 - i * 2) * 86400000).toISOString() });
+    }
+  }
+  await mount();
+  assert.equal(button('Review').disabled, true);
+  assert.match(host.textContent, /Extra practice/);
+  await tap(button('Play'));
+  assert.equal(host.querySelector('.sc-meta .sc-label').textContent, 'Extra practice');
+  assert.equal(host.querySelector('.sc-mastery').textContent, '50%');
+  await tap(button('Flip card'));
+  await tap(button('I knew it'));
+  await tap(host.querySelector('[aria-label="Leave round"]'));
+  assert.equal(button('Review').disabled, true);
+  assert.match(host.textContent, /1 \/ 20 words today/);
+  await tap(button('Continue'));
+  await tap(button('Flip card'));
+  await tap(button('Again'));
+  await tap(host.querySelector('[aria-label="Leave round"]'));
+  assert.equal(button('Review').disabled, false);
+  await tap(button('Review'));
+  assert.equal(host.querySelector('.sc-meta .sc-label').textContent, 'Review');
+  assert.equal(host.querySelector('.sc-mastery').textContent, '0%');
 });

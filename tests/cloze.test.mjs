@@ -48,7 +48,7 @@ test('the review ladder follows actual Stockholm review dates, including summer 
     rows.push(attempt(word, rows.length + 1, true, at));
     assert.deepEqual(reviewState(rows), { percent, due });
   }
-  const future = planRound([word], rows, '2027-05-03');
+  const future = planRound([word], rows, '2027-05-03', true);
   assert.equal(future.nextDay, '2027-05-04');
   assert.equal(future.mastered, 1);
   assert.equal(future.reviews, 0);
@@ -172,6 +172,37 @@ test('two unfinished prompts for different blanks of one sentence resume in sepa
     word: word.key, revision: 1, result: null, rated_at: null,
   }));
   assert.deepEqual(planRound(pair, pending, '2026-12-30').round, pending.slice(0, 1));
+});
+
+test('extra practice counts once without bringing the next promotion forward or postponing it', () => {
+  const [word, fresh] = course;
+  const rows = [attempt(word, 1, true, '2026-03-26T09:00:00Z'), attempt(word, 2, true, '2026-03-27T09:00:00Z')];
+  const day = '2026-03-30';
+  const expected = { percent: 50, due: '2026-04-06' };
+  assert.deepEqual(reviewState(rows), expected);
+  assert.deepEqual(planRound([word, fresh], rows, day).round, [attempt(fresh, 1)]);
+  const early = planRound([word], rows, day);
+  assert.equal(early.extraPractice, true);
+  assert.equal(early.reviews, 0);
+  assert.deepEqual(early.round, [attempt(word, 3)]);
+  const paused = [...rows, ...early.round];
+  assert.deepEqual(planRound([word], paused, day).round, early.round);
+  assert.deepEqual(planRound([word], paused, day, true).round, []);
+  assert.equal(planRound([word], paused, day).reviews, 0);
+  assert.equal(planRound([word], paused, expected.due, true).reviews, 1);
+  const correct = [...rows, attempt(word, 3, true, '2026-03-30T12:00:00Z')];
+  assert.deepEqual(reviewState(correct), expected);
+  assert.equal(planRound([word], correct, day).studiedToday, 1);
+  assert.deepEqual(planRound([word], correct, day).round, []);
+  assert.deepEqual(planRound([word], correct, expected.due, true).round, [attempt(word, 4)]);
+  assert.deepEqual(reviewState([...correct, attempt(word, 4, true, '2026-04-06T09:00:00Z')]),
+    { percent: 75, due: '2026-05-06' });
+  const missed = [...rows, attempt(word, 3, false, '2026-03-30T12:00:00Z')];
+  assert.deepEqual(reviewState(missed), { percent: 0, due: day });
+  assert.deepEqual(planRound([word], missed, day, true).round, [attempt(word, 4)]);
+  const short = { ...word, sentences: word.sentences.slice(0, 3) };
+  assert.deepEqual(planRound([short], rows, day).round, []);
+  assert.deepEqual(planRound([short], rows, expected.due).round, [attempt(word, 3)]);
 });
 
 test('five misses leave space in Play for new words and all remain eligible in Review', () => {
