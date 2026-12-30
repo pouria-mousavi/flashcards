@@ -29,6 +29,8 @@ before(async () => {
   `);
   const migration = new URL('../supabase/migrations/20261230194806_swedish_word_reviews.sql', import.meta.url);
   await db.exec(readFileSync(migration, 'utf8'));
+  const known = new URL('../supabase/migrations/20261230225726_swedish_known_and_contexts.sql', import.meta.url);
+  await db.exec(readFileSync(known, 'utf8'));
 });
 
 async function login(uid) {
@@ -123,15 +125,37 @@ test('the server timestamps both rating outcomes, and a second submission cannot
   }
 });
 
-test('an old sentence cannot return under a later revision or even a different target', async () => {
+test('a different target can reuse a sentence but the same word cannot', async () => {
   await reserve();
   await finish(false);
   await assert.rejects(reserve(2, first), duplicate);
-  await assert.rejects(reserve(1, first, 'bussen'), duplicate);
+  const other = await reserve(1, first, 'bussen');
+  assert.equal(other.answer, 'bussen');
   await reserve(2, second);
   await finish(true, 2);
   await assert.rejects(reserve(3, second), duplicate);
-  assert.deepEqual((await history()).map(r => r.sentence), [first[0], second[0]]);
+  assert.deepEqual((await history()).map(r => r.sentence), [first[0], first[0], second[0]]);
+});
+
+test('Known blocks stale tabs until the owner restores the word, preserving the original timestamp', async () => {
+  const skip = () => db.query("update public.swedish_word_reviews set result = true, skip_state = 'known' where result is null returning *");
+  const restore = () => db.query("update public.swedish_word_reviews set skip_state = 'restored' where skip_state = 'known' returning *");
+  await reserve();
+  await assert.rejects(db.query("update public.swedish_word_reviews set result = true, skip_state = 'restored'"), denied);
+  const [known] = (await skip()).rows;
+  assert.equal(known.skip_state, 'known');
+  assert.ok(known.rated_at instanceof Date);
+  await assert.rejects(reserve(2, second), duplicate);
+  await assert.rejects(finish(false), denied);
+  await login(friend);
+  assert.deepEqual((await restore()).rows, []);
+  await login(owner);
+  assert.deepEqual((await restore()).rows, [{ ...known, skip_state: 'restored' }]);
+  assert.deepEqual(await finish(false), []);
+  await assert.rejects(reserve(2, first), duplicate);
+  await reserve(2, second);
+  await finish(false, 2);
+  assert.equal((await history())[1].skip_state, null);
 });
 
 test('learners cannot forge timestamps, insert graded reviews, rewrite sentences or delete history', async () => {

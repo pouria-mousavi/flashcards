@@ -1,8 +1,9 @@
 # Flashcards PWA
 
-A Swedish sentence course with tap-to-flip cards and a quiet twenty-minute study day.
+A Swedish sentence course with spoken examples and a daily goal of 20 distinct words.
 The owner's [Swedish in context](docs/SWEDISH_CLOZE.md) course uses Clozemaster's
-default review intervals. Every rated attempt retires its sentence for that learner.
+default review intervals. Every rated attempt retires that word and sentence pair.
+You can keep playing after reaching the goal or skip a familiar word with **Known**.
 Study requires an internet connection and the existing app account. No AI key is required.
 
 ## Previous decks for other accounts

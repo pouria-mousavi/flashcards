@@ -10,8 +10,8 @@ function attempt(word, revision, result = null, rated_at = null) {
 test('all 96 Swedish targets have distinct translated contexts and exactly one complete word or phrase to hide', () => {
   assert.equal(course.length, 96);
   assert.equal(new Set(course.map(w => identity(w.key))).size, course.length);
-  const seen = new Set();
   for (const word of course) {
+    const seen = new Set();
     assert.ok(word.key.trim() && word.gloss.trim() && word.tip.trim());
     assert.ok(word.sentences.length >= 40, `Not enough contexts for ${word.key}`);
     const target = new RegExp(`(?<![\\p{L}\\p{N}])${word.key}(?![\\p{L}\\p{N}])`, 'giu');
@@ -115,7 +115,7 @@ test('five-word rounds prioritise overdue words, then due words, then today’s 
   assert.equal(planRound(course, [], '2026-05-12').round.length, 5);
 });
 
-test('a familiar sentence stays unavailable even if punctuation, spacing, casing, Unicode or the hidden word changes', () => {
+test('a different blank can return another day, while case, punctuation, spacing and Unicode changes cannot repeat the same blank', () => {
   const previous = {
     sentence: 'Jag åker hem!', english: 'I’m going home!', answer: 'åker',
     word: 'åker', revision: 1, result: true, rated_at: '2026-05-01T09:00:00Z',
@@ -124,8 +124,60 @@ test('a familiar sentence stays unavailable even if punctuation, spacing, casing
   const fresh = { sentence: 'Vi går hem.', english: 'We walk home.', answer: 'hem' };
   const word = { key: 'hem', sentences: [copy, fresh] };
   assert.notEqual(identity('har'), identity('här'));
-  const plan = planRound([word], [previous], '2026-05-02');
-  assert.equal(plan.round[0].sentence, fresh.sentence);
+  assert.equal(planRound([word], [previous], '2026-05-01').round[0].sentence, fresh.sentence);
+  assert.equal(planRound([word], [previous], '2026-05-02').round[0].sentence, copy.sentence);
+  const used = { ...previous, word: 'hem', answer: 'hem' };
+  assert.equal(planRound([word], [used], '2026-05-02').round[0].sentence, fresh.sentence);
+  const paired = [{ key: 'åker', sentences: [previous] }, word];
+  assert.deepEqual(planRound(paired, [], '2026-05-01').round.map(r => r.sentence), [previous.sentence, fresh.sentence]);
+});
+
+test('Known and restored prompts stay out of scoring. Restoring resumes with fresh material', () => {
+  const [word] = course;
+  const today = '2026-05-02';
+  const missed = attempt(word, 1, false, '2026-05-01T10:00:00Z');
+  const known = { ...attempt(word, 2, true, '2026-05-02T09:00:00Z'), skip_state: 'known' };
+  const plan = planRound([word], [missed, known], today);
+  assert.equal(plan.known, 1);
+  assert.equal(plan.studiedToday, 0);
+  assert.equal(plan.reviews, 0);
+  assert.deepEqual(plan.round, []);
+  const restored = { ...known, skip_state: 'restored' };
+  assert.deepEqual(reviewState([missed, restored]), reviewState([missed]));
+  const next = planRound([word], [missed, restored], today);
+  assert.equal(next.studiedToday, 0);
+  assert.equal(next.known, 0);
+  assert.deepEqual(next.round, [attempt(word, 3)]);
+});
+
+test('daily count includes each practised target once, resets at Stockholm midnight and can exceed 20', () => {
+  const day = '2026-06-02';
+  const rows = course.slice(0, 20).map(w => attempt(w, 1, true, '2026-06-01T22:00:00Z'));
+  assert.equal(planRound(course, rows.slice(0, 19), day).round.length, 1);
+  rows[0].result = false;
+  rows.push(attempt(course[0], 2, true, '2026-06-02T08:03:00Z'));
+  rows.push(attempt(course[20], 1));
+  const atGoal = planRound(course, rows, day);
+  assert.equal(atGoal.studiedToday, 20);
+  assert.equal(atGoal.round.length, 5);
+  assert.equal(planRound(course, rows, '2026-06-03').studiedToday, 0);
+  rows[21] = attempt(course[20], 1, true, '2026-06-02T21:59:59Z');
+  assert.equal(planRound(course, rows, day).studiedToday, 21);
+});
+
+test('two unfinished prompts for different blanks of one sentence resume in separate rounds', () => {
+  const pair = ['bussen', 'väntar'].map(key => course.find(word => word.key === key));
+  const pending = pair.map(word => ({
+    ...word.sentences.find(s => s.sentence === 'Jag väntar på bussen.'),
+    word: word.key, revision: 1, result: null, rated_at: null,
+  }));
+  assert.deepEqual(planRound(pair, pending, '2026-12-30').round, pending.slice(0, 1));
+});
+
+test('five misses leave space in Play for new words and all remain eligible in Review', () => {
+  const rows = course.slice(0, 5).map(w => attempt(w, 1, false, '2026-05-02T09:00:00Z'));
+  assert.equal(planRound(course, rows, '2026-05-02').round.filter(r => r.revision === 1).length, 3);
+  assert.equal(planRound(course, rows, '2026-05-02', true).round.filter(r => r.revision === 2).length, 5);
 });
 
 test('repeated misses exhaust a word without recycling prompts, and newly added contexts unblock it', () => {

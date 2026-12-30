@@ -10,6 +10,7 @@ import { verbExtension, verbScenes } from './verbExtension.ts';
 import { nounExtension, nounScenes } from './nounExtension.ts';
 import { patternExtension, patternScenes } from './patternExtension.ts';
 import { fsi, focusRows } from './swedishFsi.ts';
+import { secondGaps } from './swedishSecondGaps.ts';
 
 const scenes: Record<string, Scene> = {
   ...everydayScenes, ...placesScenes, ...patternsScenes,
@@ -27,16 +28,26 @@ function* variations([starts, ends]: Scene) {
   }
 }
 
+function gap(sentence: string, english: string, key: string): Sentence {
+  const start = wordIndex(sentence, key);
+  return { sentence, english, answer: sentence.slice(start, start + key.length) };
+}
+
 function buildCourse() {
-  const taken = new Set<string>();
+  // Keep the first published spelling and translation when two original prompts
+  // already share a sentence. Each word gets its own gap and review history.
+  const originals = new Map<string, Sentence>();
   const buildWord = ([key, gloss, tip, authored]: WordSeed): Word => {
+    const taken = new Set<string>();
     const sentences: Sentence[] = [];
     function add(sentence: string, english: string) {
       const normalized = identity(sentence);
       if (taken.has(normalized)) return;
-      const start = wordIndex(sentence, key);
       taken.add(normalized);
-      sentences.push({ sentence, english, answer: sentence.slice(start, start + key.length) });
+      const source = originals.get(normalized);
+      const row = gap(source?.sentence ?? sentence, source?.english ?? english, key);
+      if (!source) originals.set(normalized, row);
+      sentences.push(row);
     }
     const fromCourse = focusRows[key] ?? [];
     for (let i = 0; i < Math.max(fromCourse.length, authored.length); i++) {
@@ -52,7 +63,19 @@ function buildCourse() {
   const verbs = [...everyday, ...verbExtension];
   const nouns = [...places, ...nounExtension];
   const modifiers = [...patterns, ...patternExtension];
-  return verbs.flatMap((v, i) => [v, nouns[i], modifiers[i]]).map(buildWord);
+  const words = verbs.flatMap((v, i) => [v, nouns[i], modifiers[i]]).map(buildWord);
+  for (const { key, sentences } of words) {
+    // Keep the opening pair of examples, then alternate in a second gap every
+    // third exposure. Never show two blanks together on a card.
+    let position = 2;
+    for (const text of secondGaps[key] ?? []) {
+      const source = originals.get(identity(text));
+      if (!source || sentences.some(row => row.sentence === source.sentence)) continue;
+      sentences.splice(position, 0, gap(source.sentence, source.english, key));
+      position += 3;
+    }
+  }
+  return words;
 }
 
 export const course = buildCourse();

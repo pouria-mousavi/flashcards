@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Search, Volume2 } from 'lucide-react';
 import { course } from '../data/swedishCourse';
 import { fsi } from '../data/swedishFsi';
 import { groupHistory, identity, reviewState } from '../lib/cloze';
 import type { Review } from '../lib/cloze';
-import { playTTS } from '../lib/tts';
+import { playTTS, stopTTS } from '../lib/tts';
 import '../library.css';
 
 const pageSize = 25;
@@ -29,11 +29,19 @@ function BilingualLine({ sentence, english }: { sentence: string; english: strin
   );
 }
 
-export default function CourseLibrary({ rows, onClose }: { rows: Review[]; onClose: () => void }) {
+interface Props {
+  rows: Review[];
+  onClose: () => void;
+  onRestore: (row: Review) => void;
+  busy: boolean;
+}
+
+export default function CourseLibrary({ rows, onClose, onRestore, busy }: Props) {
   const [personal, setPersonal] = useState(true);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => () => stopTTS(), []);
 
   const words = useMemo(() => {
     // A reserved card may still be face down. Don't expose its answer or example here.
@@ -41,7 +49,8 @@ export default function CourseLibrary({ rows, onClose }: { rows: Review[]; onClo
     return [...groups].map(([key, history]) => {
       const gloss = glosses.get(key) ?? '';
       return {
-        key, gloss, percent: reviewState(history).percent, history: history.reverse(),
+        key, gloss, known: history.at(-1)?.skip_state === 'known',
+        percent: reviewState(history).percent, history: history.reverse(),
         search: identity(key + ' ' + gloss),
       };
     }).sort((a, b) => a.key.localeCompare(b.key, 'sv'));
@@ -73,7 +82,7 @@ export default function CourseLibrary({ rows, onClose }: { rows: Review[]; onClo
 
   return (
     <section className="sc-lib" aria-label="Swedish library">
-      <button type="button" className="sc-lib-back" onClick={onClose}>
+      <button type="button" disabled={busy} className="sc-lib-back" onClick={onClose}>
         <ArrowLeft size={17} aria-hidden="true" /> Back
       </button>
       <h1>Library</h1>
@@ -109,10 +118,12 @@ export default function CourseLibrary({ rows, onClose }: { rows: Review[]; onClo
                     <strong lang="sv">{item.key}</strong>
                     <span lang="en">{item.gloss}</span>
                   </span>
-                  <span className="sc-lib-level">{item.percent}%</span>
+                  <span className="sc-lib-level">{item.known ? 'Known' : item.percent + '%'}</span>
                   <ChevronDown size={16} aria-hidden="true" />
                 </summary>
                 <div className="sc-lib-history">
+                  {item.known && <button className="sc-restore" type="button" disabled={busy}
+                    onClick={() => onRestore(item.history[0])}>Restore to practice</button>}
                   <h3>Previous sentences</h3>
                   {item.history.map(row => <BilingualLine key={row.revision} sentence={row.sentence} english={row.english} />)}
                 </div>

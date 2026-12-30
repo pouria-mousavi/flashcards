@@ -20,9 +20,12 @@ const BROWSER_LOCALE: Record<TtsLang, string> = {
   sv: 'sv-SE',
 };
 
-// Single shared audio element so a new play() always interrupts the previous
-// clip instead of overlapping.
-let currentAudio: HTMLAudioElement | null = null;
+// One owner across both the audio element and local speech synthesis.
+let stopCurrent: (() => void) | undefined;
+
+export function stopTTS(): void {
+  stopCurrent?.();
+}
 
 // Voice tier. The author ('azure') gets the neural cloud voice through the
 // edge function; shared friends ('browser') use the device's built-in voice —
@@ -33,28 +36,6 @@ export function setTtsTier(tier: 'azure' | 'browser'): void {
   ttsTier = tier;
 }
 
-// Speak with the device's built-in synthesizer in the right locale, preferring
-// a matching-language voice when the device ships one.
-// Resolves when the utterance finishes so callers can chain clips.
-function speakBrowser(text: string, lang: TtsLang): Promise<void> {
-  return new Promise<void>(resolve => {
-    try {
-      if (!('speechSynthesis' in window)) return resolve();
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = BROWSER_LOCALE[lang];
-      const match = window.speechSynthesis.getVoices().find(v => v.lang?.toLowerCase().startsWith(lang === 'sv' ? 'sv' : 'en'));
-      if (match) u.voice = match;
-      u.rate = 0.92;
-      u.onend = () => resolve();
-      u.onerror = () => resolve();
-      window.speechSynthesis.speak(u);
-    } catch {
-      resolve();   /* silent — audio just won't play */
-    }
-  });
-}
-
 // `emphasis` (optional) is a verbatim substring of `text` that should carry the
 // sentence stress (betoning). The edge function wraps it in SSML <prosody> so the
 // neural voice puts the focus on that word, the way a native speaker would.
@@ -63,40 +44,62 @@ function speakBrowser(text: string, lang: TtsLang): Promise<void> {
 // ChapterReview's "Play all" awaits it to chain a chapter's sentences in order.
 export function playTTS(text?: string | null, lang: TtsLang = 'en', emphasis?: string | null): Promise<void> {
   if (!text) return Promise.resolve();
-
-  // Stop anything currently playing.
-  if (currentAudio) {
-    currentAudio.pause();
-    currentAudio = null;
-  }
-  if ('speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
-  }
-
-  // Shared friends use the free on-device voice — never the metered endpoint.
-  if (ttsTier === 'browser') {
-    return speakBrowser(text, lang);
-  }
-
-  let url = `${TTS_ENDPOINT}?lang=${lang}&v=${TTS_VERSION}&q=${encodeURIComponent(text)}`;
-  if (emphasis) url += `&emph=${encodeURIComponent(emphasis)}`;
-  const audio = new Audio(url);
-  // The edge function already slows neural speech ~5%; keep client at 1.0 so
-  // the two don't compound into an unnaturally slow clip.
-  audio.playbackRate = 1.0;
-  currentAudio = audio;
+  stopTTS();
 
   return new Promise<void>(resolve => {
-    let settled = false;
-    const finish = () => { if (!settled) { settled = true; resolve(); } };
-    // 'pause' covers being interrupted by the next playTTS call, so a chained
-    // run never hangs waiting on a clip that was cut off.
-    audio.addEventListener('ended', finish);
-    audio.addEventListener('error', finish);
-    audio.addEventListener('pause', finish);
-    audio.play().catch(() => {
-      // Fallback: the device voice if the neural endpoint is unreachable.
-      speakBrowser(text, lang).then(finish);
-    });
+    let audio: HTMLAudioElement | undefined;
+    let speaking = false;
+
+    const releaseAudio = () => {
+      if (!audio) return;
+      audio.onended = audio.onpause = audio.onerror = null;
+      audio.pause();
+      audio = undefined;
+    };
+    const finish = () => {
+      if (stopCurrent !== stop) return;
+      stopCurrent = undefined;
+      resolve();
+    };
+    const stop = () => {
+      // Some browsers omit pause/end on cancellation. Settle the caller now,
+      // before pause() rejects any pending play() promise.
+      finish();
+      releaseAudio();
+      if (speaking) window.speechSynthesis.cancel();
+    };
+    stopCurrent = stop;
+
+    const speakBrowser = () => {
+      // A failed clip can emit both an error event and a rejected promise,
+      // even after a new card has taken over.
+      if (stopCurrent !== stop || speaking) return;
+      releaseAudio();
+      try {
+        if (!window.speechSynthesis) return finish();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = BROWSER_LOCALE[lang];
+        const voice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(lang));
+        if (voice) utterance.voice = voice;
+        utterance.rate = 0.92;
+        utterance.onend = utterance.onerror = finish;
+        speaking = true;
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        finish();
+      }
+    };
+
+    if (ttsTier === 'browser') return speakBrowser();
+    try {
+      let url = `${TTS_ENDPOINT}?lang=${lang}&v=${TTS_VERSION}&q=${encodeURIComponent(text)}`;
+      if (emphasis) url += `&emph=${encodeURIComponent(emphasis)}`;
+      audio = new Audio(url);
+      audio.onended = audio.onpause = finish;
+      audio.onerror = speakBrowser;
+      void audio.play().catch(speakBrowser);
+    } catch {
+      speakBrowser();
+    }
   });
 }

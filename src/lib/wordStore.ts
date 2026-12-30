@@ -2,7 +2,7 @@ import { supabase } from './supabase.ts';
 import type { Review } from './cloze.ts';
 
 const table = 'swedish_word_reviews';
-const fields = 'word,revision,sentence,english,answer,result,rated_at';
+const fields = 'word,revision,sentence,english,answer,result,rated_at,skip_state';
 
 export async function readReviews(uid: string): Promise<Review[]> {
   const rows: Review[] = [];
@@ -38,12 +38,24 @@ export async function reserve(uid: string, attempt: Review) {
   return existing;
 }
 
-export async function rateWord(uid: string, attempt: Review, result: boolean): Promise<Review> {
-  const { data, error } = await supabase.from(table).update({ result }).eq('user_id', uid)
+export async function rateWord(uid: string, attempt: Review, rating: boolean | 'known'): Promise<Review> {
+  const result = rating !== false;
+  const skip_state = rating === 'known' ? 'known' : null;
+  const { data, error } = await supabase.from(table).update({ result, skip_state }).eq('user_id', uid)
     .eq('word', attempt.word).eq('revision', attempt.revision).eq('sentence', attempt.sentence)
     .is('result', null).select(fields).abortSignal(AbortSignal.timeout(12000)).maybeSingle();
   if (error) throw error;
   const saved = data ?? await lookup(uid, attempt);
-  if (saved.result !== result) throw new ChangedReview();
+  if (saved.result !== result || saved.skip_state !== skip_state) throw new ChangedReview();
+  return saved;
+}
+
+export async function restoreWord(uid: string, attempt: Review): Promise<Review> {
+  const { data, error } = await supabase.from(table).update({ skip_state: 'restored' })
+    .eq('user_id', uid).eq('word', attempt.word).eq('revision', attempt.revision)
+    .eq('skip_state', 'known').select(fields).abortSignal(AbortSignal.timeout(12000)).maybeSingle();
+  if (error) throw error;
+  const saved = data ?? await lookup(uid, attempt);
+  if (saved.skip_state !== 'restored') throw new ChangedReview();
   return saved;
 }

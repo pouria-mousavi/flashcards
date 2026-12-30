@@ -9,16 +9,27 @@ scores or uploads unsent legacy ratings.
 
 **Play** resumes an unfinished prompt, then takes the oldest due words and fills
 any remaining space with new words. **Review** only uses words already studied.
-Each round has up to five different targets. The shared twenty-minute allowance
-uses the Stockholm date. There is no countdown and you can finish the current
-card. Missing a day leaves the due dates intact.
+Each round has up to five different targets. A missed word can return in the next
+round. Play mixes up to two same-day retries with new material while new words remain.
+Review still offers all eligible retries in order.
+
+The goal is 20 distinct words per Stockholm day. Both new and reviewed words count.
+Repeat answers, flips and skips do not add extra points. At 20 words, **Keep playing**
+offers more rounds while fresh or due words remain. No timer stops a round.
+Missing a day leaves due dates intact and adds nothing to the next day's goal.
 
 Read the Swedish sentence and English translation and think of the missing word.
-Tap or swipe to reveal the completed sentence, the meaning and a short usage note.
+Tap or swipe to reveal and hear the completed Swedish sentence. The back shows
+the meaning and a short usage note. Use the speaker button to replay the sentence.
 Swipe left for **Again** or right for **I knew it**. You can also use the buttons
-or use Space to reveal and the arrow keys to rate. The back has an optional audio
-button. **Previous sentences** stays closed until you choose it. The library
+or use Space to reveal and the arrow keys to rate. **Previous sentences** stays
+closed until you choose it. The library
 lists rated words and includes a separate searchable FSI reference.
+
+Choose **Known** after flipping to remove a target from all future rounds.
+To undo it, open **My words & sentences**, expand the word, then choose
+**Restore to practice**. Its original score and due date are preserved. The next
+review uses a new example. A skip stays in the history and never advances mastery.
 
 ## Scheduling
 
@@ -35,16 +46,21 @@ one level. A miss returns it to zero and makes it eligible in a later round the 
 | 100% | 180 days, including subsequent successes |
 
 This schedule is independent of the legacy FSRS data. The review unit is the
-displayed form or phrase, such as *kommer ihåg*. Each new attempt uses an unseen
-sentence. Capitalization, spacing, punctuation or a different blank do not make a
-sentence fresh. Looking something up in the library does not count as a review.
+displayed form or phrase, such as *kommer ihåg*. Each new attempt uses a sentence
+the learner has never reviewed for that target. Capitalization, spacing and
+punctuation do not make a sentence fresh. Some sentences can return with a
+different target. These versions never appear together in a round, and the
+planner prefers different days. Library lookups do not count as reviews.
 
 ## Content
 
-The starter set contains 96 everyday targets and 6,146 distinct prompts. The first
+The starter set contains 96 everyday targets and 6,146 distinct sentences.
+Of those, 112 have a second blank option, for 6,258 prompts. For example,
+*Jag ___ ofta min kod* asks for *glömmer*, while *Jag glömmer ___ min kod*
+asks for *ofta*. Each card has one gap. The first
 examples interleave 200 selected FSI sentences with original examples. Some use a
 different blank from the source. Later examples also combine compatible Swedish
-and English clause pairs. Each target has 45 to 86 sentences. When a target
+and English clause pairs. Each target has 45 to 89 sentences. When a target
 exhausts its supply it waits for new material. No generation service runs during study.
 
 The library contains 1,822 distinct sentence pairs from the public-domain
@@ -56,11 +72,12 @@ Audio uses the app's existing speech service. No Clozemaster account is linked.
 
 ## Persistence and checks
 
-Apply the additive `swedish_word_reviews` migration before serving the new client.
+Apply `swedish_word_reviews` and then `swedish_known_and_contexts` before serving the new client.
 Supabase reserves one prompt per learner and target before display. An unfinished
 attempt resumes the same prompt after a reload or device switch. A server timestamp
-records a rating once. The database prevents reusing the sentence for a second
-attempt, even for another word. Reservations and ratings require a connection.
+records a rating once. The database enforces uniqueness per learner, word and
+sentence. The skip state distinguishes known and restored attempts from scored
+answers. Reservations, ratings and restoring known words require a connection.
 
 Use Node 24, `npm ci`, `npm test` and `npm run build`. The cloze tests cover the
 sentence inventory, the day boundaries, the interaction flow, competing sessions,

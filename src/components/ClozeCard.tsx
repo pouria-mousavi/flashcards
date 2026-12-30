@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, FlipHorizontal, Volume2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, CheckCheck, FlipHorizontal, Volume2 } from 'lucide-react';
 import { reviewState, splitSentence, type Review, type Word } from '../lib/cloze';
-import { playTTS } from '../lib/tts';
+import { playTTS, stopTTS } from '../lib/tts';
 
 interface Props {
   word: Word;
   current: Review;
   past: Review[];
   busy: boolean;
-  onRate: (known: boolean) => void;
+  onRate: (rating: boolean | 'known') => void;
 }
 
 export default function ClozeCard({ word, current, past, busy, onRate }: Props) {
@@ -16,14 +16,25 @@ export default function ClozeCard({ word, current, past, busy, onRate }: Props) 
   const [before, after] = splitSentence(current);
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   const { percent } = reviewState(past);
-  const flip = () => { if (!back && !busy) setBack(true); };
+  const revealed = useRef(false);
+  const play = useCallback(() => {
+    void playTTS(current.sentence, 'sv', current.answer);
+  }, [current.sentence, current.answer]);
+  const flip = useCallback(() => {
+    // Keep playback inside the gesture. A touch may also dispatch a click.
+    if (busy || revealed.current) return;
+    revealed.current = true;
+    setBack(true);
+    play();
+  }, [busy, play]);
+  useEffect(() => () => stopTTS(), []);
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (busy || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === ' ' && !back && !(event.target instanceof HTMLElement && event.target.closest('button,summary'))) {
         event.preventDefault();
-        setBack(true);
+        flip();
       }
       if (back && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
         event.preventDefault();
@@ -32,7 +43,7 @@ export default function ClozeCard({ word, current, past, busy, onRate }: Props) 
     };
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  }, [back, busy, onRate]);
+  }, [back, busy, onRate, flip]);
 
   return <article className="sc-card">
     <div className="sc-swipe" onPointerDown={event => {
@@ -72,8 +83,10 @@ export default function ClozeCard({ word, current, past, busy, onRate }: Props) 
     {back && <div className="sc-extra">
       <div className="sc-meaning">
         <div><strong lang="sv">{current.word}</strong><span>{word.gloss}</span></div>
-        <button type="button" className="sc-icon" aria-label="Listen to the Swedish sentence"
-          onClick={() => void playTTS(current.sentence, 'sv', current.answer)}><Volume2 size={21}/></button>
+        <button type="button" className="sc-known" disabled={busy} onClick={() => onRate('known')}
+          title="Skip this word until you restore it in My words"><CheckCheck size={16}/>Known</button>
+        <button type="button" className="sc-icon" aria-label="Replay the Swedish sentence"
+          disabled={busy} onClick={play}><Volume2 size={21}/></button>
       </div>
       <p className="sc-note">{word.tip}</p>
       {past.length > 0 && <details className="sc-past">

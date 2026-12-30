@@ -18,7 +18,10 @@ document.hasFocus = () => true;
 const host = document.getElementById('root');
 const role = { userId: 'uid', isAdmin: true, email: 'test' };
 const rows = [];
+const clips = [];
 const storage = {
+  playTTS(...args) { clips.push(args); },
+  stopTTS() {},
   async readReviews(uid) {
     assert.equal(uid, role.userId);
     return structuredClone(rows);
@@ -31,17 +34,25 @@ const storage = {
       assert.equal(saved.result, null);
       return { ...saved };
     }
-    assert.ok(!rows.some(row => row.sentence === attempt.sentence));
+    assert.ok(!rows.some(row => row.word === attempt.word && row.sentence === attempt.sentence));
     rows.push({ ...attempt });
     return { ...attempt };
   },
   async rateWord(uid, attempt, result) {
     assert.equal(uid, role.userId);
-    const row = rows.find(r => r.sentence === attempt.sentence);
+    const row = rows.find(r => r.word === attempt.word && r.revision === attempt.revision);
     assert.equal(row.result, null);
-    assert.equal(typeof result, 'boolean');
-    row.result = result;
+    if (result !== 'known') assert.equal(typeof result, 'boolean');
+    row.result = result !== false;
+    row.skip_state = result === 'known' ? 'known' : null;
     row.rated_at = new Date().toISOString();
+    return { ...row };
+  },
+  async restoreWord(uid, attempt) {
+    assert.equal(uid, role.userId);
+    const row = rows.find(r => r.word === attempt.word && r.revision === attempt.revision);
+    assert.equal(row.skip_state, 'known');
+    row.skip_state = 'restored';
     return { ...row };
   },
 };
@@ -53,9 +64,9 @@ const bundle = await build({
   bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', jsx: 'automatic',
   plugins: [{ name: 'offline', setup(build) {
     const mock = (filter, contents) => build.onLoad({ filter }, () => ({ contents, loader: 'js' }));
-    mock(/[\\/]lib[\\/]wordStore\.ts$/, 'export class ChangedReview extends Error {} export const {readReviews,reserve,rateWord} = testStore;');
+    mock(/[\\/]lib[\\/]wordStore\.ts$/, 'export class ChangedReview extends Error {} export const {readReviews,reserve,rateWord,restoreWord} = testStore;');
     mock(/[\\/]lib[\\/]studySync\.ts$/, 'export const syncStudyTime = async () => {};');
-    mock(/[\\/]lib[\\/]tts\.ts$/, 'export const playTTS = () => {};');
+    mock(/[\\/]lib[\\/]tts\.ts$/, 'export const {playTTS, stopTTS} = testStore;');
     mock(/[\\/]components[\\/]AccountPanel\.tsx$/, 'export default function AccountPanel() {return null;}');
     mock(/[\\/]lib[\\/]supabase\.ts$/, 'export const supabase = {};');
   } }],
@@ -75,7 +86,7 @@ async function unmount() {
   if (root) await act(async () => root.unmount());
   root = undefined;
 }
-afterEach(async () => { await unmount(); rows.length = 0; localStorage.clear(); });
+afterEach(async () => { await unmount(); rows.length = 0; clips.length = 0; localStorage.clear(); });
 after(() => dom.window.close());
 
 function button(name) {
@@ -224,4 +235,68 @@ test('the library hides ungraded words and reveals history only on request', asy
   await tap(button('Back'));
   await tap(button('Continue'));
   checkPrompt(rows[1]);
+});
+
+test('flip by tap, swipe, button or Space plays Swedish once, and the speaker replays it', async () => {
+  await mount();
+  await tap(button('Play'));
+  for (let i = 0; i < 4; i++) {
+    const front = checkPrompt(rows[i]);
+    const expected = [rows[i].sentence, 'sv', rows[i].answer];
+    assert.equal(clips.length, 2 * i);
+    if (!i) {
+      await swipe(front, 0);
+      await tap(front); // compatibility click after touch
+    } else if (i === 1) await swipe(front, -100);
+    else if (i === 2) await tap(button('Flip card'));
+    else await act(async () => window.dispatchEvent(new window.KeyboardEvent('keydown', { key: ' ' })));
+    assert.equal(clips.length, 2 * i + 1);
+    assert.deepEqual(clips.at(-1), expected);
+    await tap(host.querySelector('[aria-label="Replay the Swedish sentence"]'));
+    assert.deepEqual(clips.at(-1), expected);
+    await tap(button('I knew it'));
+  }
+  assert.equal(clips.length, 8);
+});
+
+test('Known skips a target across reloads and the library can restore it without repeating the sentence', async () => {
+  await mount();
+  await tap(button('Play'));
+  const first = rows[0];
+  assert.equal(button('Known'), undefined);
+  await tap(checkPrompt(first));
+  await tap(button('Known'));
+  assert.equal(first.skip_state, 'known');
+  checkPrompt(rows[1]);
+  await unmount();
+  await mount();
+  assert.match(host.textContent, /0 \/ 20 words today/);
+  assert.equal(button('Review').disabled, true);
+  await tap(host.querySelector('.sc-browse'));
+  await tap(host.querySelector('summary'));
+  assert.equal(host.querySelector('.sc-lib-level').textContent, 'Known');
+  await tap(button('Restore to practice'));
+  await tap(button('Back'));
+  await tap(button('Review'));
+  assert.equal(rows[2].word, first.word);
+  assert.notEqual(rows[2].sentence, first.sentence);
+  checkPrompt(rows[2]);
+});
+
+test('the 20-word goal is a milestone, never a lock', async () => {
+  await mount();
+  await tap(button('Play'));
+  for (let i = 0; i < 25; i++) {
+    if (i === 20) {
+      assert.match(host.textContent, /Daily goal reached/);
+      await tap(button('Keep playing'));
+    } else if (i > 0 && i % 5 === 0) await tap(button('Next round'));
+    await tap(checkPrompt(rows[i]));
+    await tap(button('I knew it'));
+  }
+  await tap(button('Back home'));
+  assert.match(host.textContent, /25 \/ 20 words today/);
+  assert.equal(button('Play').disabled, false);
+  assert.equal(host.querySelector('.sc-track div').style.width, '100%');
+  assert.equal(host.querySelector('[role=timer]'), null);
 });
