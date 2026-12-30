@@ -51,6 +51,13 @@ export function changePassword(newPassword: string) {
   return supabase.auth.updateUser({ password: newPassword });
 }
 
+// Keep recovery on the canonical app origin, even when requested in a local preview.
+export function requestPasswordReset(email: string) {
+  return supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: 'https://pouria-mousavi.github.io/flashcards/',
+  });
+}
+
 // Gated sign-up via the edge function. Friends choose a USERNAME (+ password);
 // the server maps it to a synthetic email and enforces the invite code + cap.
 export async function signupWithCode(username: string, password: string, code: string): Promise<{ error?: string }> {

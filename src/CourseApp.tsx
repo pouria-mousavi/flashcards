@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, useEffect } from 'react';
 import { roleForSession, type Role } from './lib/auth';
 import { supabase, isConfigured } from './lib/supabase';
 import { setTtsTier } from './lib/tts';
-import Auth from './components/Auth';
+import Auth, { PasswordReset } from './components/Auth';
 import './course.css';
 
 const SwedishCourse = lazy(() => import('./components/SwedishCourse'));
@@ -12,15 +12,20 @@ const PreviousApp = lazy(() => import('./App'));
 export default function CourseApp() {
   const [role, setRole] = useState<Role | null>();
   const [failed, setFailed] = useState(false);
+  const [resetFor, setResetFor] = useState<string | null>(null);
   useEffect(() => {
     let generation = 0;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       const request = ++generation;
       if (!session) {
+        setResetFor(null);
         setFailed(false);
         setRole(null);
         return;
       }
+      const uid = session.user.id;
+      // Initial session and refresh events can arrive while a recovery form is open.
+      setResetFor(previous => event === 'PASSWORD_RECOVERY' || previous === uid ? uid : null);
       setRole(previous => previous?.userId === session.user.id ? previous : undefined);
       // Resolve after the Supabase auth lock is released.
       window.setTimeout(async () => {
@@ -48,6 +53,9 @@ export default function CourseApp() {
   </div>;
   if (role === undefined) return loading;
   if (!role) return <Auth />;
+  if (resetFor === role.userId) {
+    return <PasswordReset key={role.userId} onDone={() => setResetFor(null)} />;
+  }
   return <Suspense fallback={loading}>
     {role.isAdmin ? <SwedishCourse key={role.userId} role={role} /> : <PreviousApp />}
   </Suspense>;
