@@ -1,0 +1,154 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { course } from '../src/data/swedishCourse.ts';
+import { groupHistory, identity, planRound, reviewState, splitSentence } from '../src/lib/cloze.ts';
+
+function attempt(word, revision, result = null, rated_at = null) {
+  return { ...word.sentences[revision - 1], word: word.key, revision, result, rated_at };
+}
+
+test('all 96 Swedish targets have distinct translated contexts and exactly one complete word or phrase to hide', () => {
+  assert.equal(course.length, 96);
+  assert.equal(new Set(course.map(w => identity(w.key))).size, course.length);
+  const seen = new Set();
+  for (const word of course) {
+    assert.ok(word.key.trim() && word.gloss.trim() && word.tip.trim());
+    assert.ok(word.sentences.length >= 40, `Not enough contexts for ${word.key}`);
+    const target = new RegExp(`(?<![\\p{L}\\p{N}])${word.key}(?![\\p{L}\\p{N}])`, 'giu');
+    for (const row of word.sentences) {
+      const label = `${word.key} in ${row.sentence}`;
+      assert.ok(row.english.trim(), label);
+      assert.doesNotMatch(row.english + row.sentence, /___|undefined/, label);
+      const matches = [...row.sentence.matchAll(target)];
+      assert.equal(matches.length, 1, label);
+      assert.equal(row.answer, matches[0][0], label);
+      const [left, right] = splitSentence(row);
+      assert.equal(left.length, matches[0].index, label);
+      assert.equal(left + row.answer + right, row.sentence, label);
+      const key = identity(row.sentence);
+      assert.ok(!seen.has(key), `Duplicate Swedish sentence: ${row.sentence}`);
+      seen.add(key);
+    }
+  }
+});
+
+test('the review ladder follows actual Stockholm review dates, including summer time and the 180-day cap', () => {
+  const [word] = course;
+  const rows = [];
+  assert.deepEqual(reviewState(rows), { percent: 0, due: '' });
+  // The spring clock change makes the first two local midnights 23 hours apart.
+  const ratings = [
+    ['2026-03-28T23:10:00Z', 25, '2026-03-30'],
+    ['2026-03-29T22:10:00Z', 50, '2026-04-09'],
+    ['2026-04-09T08:00:00Z', 75, '2026-05-09'],
+    ['2026-05-09T08:00:00Z', 100, '2026-11-05'],
+    ['2026-11-05T07:00:00Z', 100, '2027-05-04'],
+  ];
+  for (const [at, percent, due] of ratings) {
+    rows.push(attempt(word, rows.length + 1, true, at));
+    assert.deepEqual(reviewState(rows), { percent, due });
+  }
+  const future = planRound([word], rows, '2027-05-03');
+  assert.equal(future.nextDay, '2027-05-04');
+  assert.equal(future.mastered, 1);
+  assert.equal(future.reviews, 0);
+  assert.deepEqual(future.round, []);
+  const late = planRound([word], rows, '2027-05-19');
+  assert.equal(late.reviews, 1);
+  assert.deepEqual(late.round, [attempt(word, 6)]);
+  rows.push(attempt(word, 6, false, '2027-05-19T13:00:00Z'));
+  assert.equal(planRound([word], rows, '2027-05-19').mastered, 0);
+  assert.deepEqual(reviewState(rows), { percent: 0, due: '2027-05-19' });
+});
+
+test('a miss is due on that same Stockholm day and the next success starts over at 25%', () => {
+  const [word] = course;
+  const rows = [
+    attempt(word, 1, true, '2026-10-24T11:00:00Z'),
+    // Both these instants are on 25 October in Stockholm, a 25-hour day.
+    attempt(word, 2, false, '2026-10-24T22:30:00Z'),
+  ];
+  assert.deepEqual(reviewState(rows), { percent: 0, due: '2026-10-25' });
+  const review = planRound([word], rows, '2026-10-25', true);
+  assert.equal(review.reviews, 1);
+  assert.deepEqual(review.round, [attempt(word, 3)]);
+  rows.push(attempt(word, 3, true, '2026-10-25T22:30:00Z'));
+  assert.deepEqual(reviewState(rows), { percent: 25, due: '2026-10-26' });
+});
+
+test('reloading a reserved prompt resumes the same attempt, even if the course or history order changed', () => {
+  const [first, second] = course;
+  const pending = attempt(first, 2);
+  const prior = attempt(first, 1, true, '2026-04-01T10:00:00Z');
+  const pendingNew = attempt(second, 1);
+  const rows = [pending, pendingNew, prior];
+  const words = [{ ...first, sentences: first.sentences.slice(3) }, second];
+  const history = groupHistory(rows);
+  assert.deepEqual(history.get(first.key), [prior, pending]);
+  assert.deepEqual(reviewState(history.get(first.key)), { percent: 25, due: '2026-04-02' });
+  const resume = planRound(words, rows, '2026-05-01');
+  assert.deepEqual(resume.round, [pending, pendingNew]);
+  assert.equal(resume.started, 2);
+  assert.equal(resume.reviews, 1);
+  assert.deepEqual(planRound(words, rows, '2026-05-01', true).round, [pending]);
+  assert.deepEqual(rows, [pending, pendingNew, prior]);
+});
+
+test('five-word rounds prioritise overdue words, then due words, then today’s misses, then new ones', () => {
+  const [miss, fresh, due, oldest, future, older, extra] = course;
+  const rows = [
+    attempt(miss, 1, false, '2026-05-12T10:30:00Z'),
+    attempt(due, 1, true, '2026-05-11T09:30:00Z'),
+    attempt(future, 1, true, '2026-05-12T09:00:00Z'),
+    attempt(older, 1, true, '2026-05-07T08:00:00Z'),
+    attempt(oldest, 1, true, '2026-05-01T12:00:00Z'),
+  ];
+  const words = [miss, fresh, due, oldest, future, older, extra];
+  const mixed = planRound(words, rows, '2026-05-12');
+  const reviews = [oldest, older, due, miss].map(w => attempt(w, 2));
+  assert.deepEqual(mixed.round, [...reviews, attempt(fresh, 1)]);
+  assert.equal(mixed.reviews, 4);
+  assert.equal(mixed.started, 5);
+  assert.equal(mixed.nextDay, '2026-05-13');
+  assert.deepEqual(planRound(words, rows, '2026-05-12', true).round, reviews);
+  assert.equal(planRound(course, [], '2026-05-12', true).round.length, 0);
+  assert.equal(planRound(course, [], '2026-05-12').round.length, 5);
+});
+
+test('a familiar sentence stays unavailable even if punctuation, spacing, casing, Unicode or the hidden word changes', () => {
+  const previous = {
+    sentence: 'Jag åker hem!', english: 'I’m going home!', answer: 'åker',
+    word: 'åker', revision: 1, result: true, rated_at: '2026-05-01T09:00:00Z',
+  };
+  const copy = { sentence: 'JAG   A\u030AKER hem…', english: 'I go home.', answer: 'hem' };
+  const fresh = { sentence: 'Vi går hem.', english: 'We walk home.', answer: 'hem' };
+  const word = { key: 'hem', sentences: [copy, fresh] };
+  assert.notEqual(identity('har'), identity('här'));
+  const plan = planRound([word], [previous], '2026-05-02');
+  assert.equal(plan.round[0].sentence, fresh.sentence);
+});
+
+test('repeated misses exhaust a word without recycling prompts, and newly added contexts unblock it', () => {
+  const [word, other] = course;
+  const rows = [];
+  const seen = new Set();
+  for (let i = 0; i < word.sentences.length; i++) {
+    const plan = planRound([word], rows, '2026-12-01');
+    assert.equal(plan.round.length, 1);
+    const [next] = plan.round;
+    assert.equal(next.revision, i + 1);
+    assert.ok(!seen.has(identity(next.sentence)));
+    seen.add(identity(next.sentence));
+    rows.push({ ...next, result: false, rated_at: new Date(Date.UTC(2026, 11, 1, 8, i)).toISOString() });
+  }
+  const exhausted = planRound([word, other], rows, '2026-12-02');
+  assert.equal(exhausted.depleted, 1);
+  assert.equal(exhausted.reviews, 0);
+  assert.deepEqual(exhausted.round, [attempt(other, 1)]);
+  const more = { sentence: 'Vi behöver en blå ryggsäck till utflykten.', answer: 'behöver', english: 'We need a blue backpack for the outing.' };
+  const expanded = { ...word, sentences: [...word.sentences, more] };
+  const resumed = planRound([expanded], rows, '2026-12-03', true);
+  assert.equal(resumed.depleted, 0);
+  assert.equal(resumed.round[0].sentence, more.sentence);
+  assert.equal(resumed.round[0].revision, rows.length + 1);
+});

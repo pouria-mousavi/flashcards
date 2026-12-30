@@ -1,8 +1,11 @@
 # Flashcards PWA
 
-A flashcard app with FSRS spaced repetition and a shared twenty-minute study day.
+A Swedish sentence course with tap-to-flip cards and a quiet twenty-minute study day.
+The owner's [Swedish in context](docs/SWEDISH_CLOZE.md) course uses Clozemaster's
+default review intervals. Every rated attempt retires its sentence for that learner.
+Study requires an internet connection and the existing app account. No AI key is required.
 
-## Features
+## Previous decks for other accounts
 - **Scheduling**: FSRS with ten-minute learning steps, durable review history, and gradual adoption as cards are rated.
 - **Daily pacing**: Twenty active minutes across Swedish and English; missed days do not add catch-up time.
 - **Voice/TTS**: High-quality Text-to-Speech with voice selection.
@@ -15,7 +18,7 @@ See [study engine and release notes](docs/STUDY_ENGINE.md) for migration, verifi
 ## status
 ![Build Status](https://github.com/pouria-mousavi/flashcards/actions/workflows/deploy.yml/badge.svg)
 
-## AI configuration
+## Optional legacy AI configuration
 
 Flashcard generation and enrichment use OpenAI. Local scripts load `OPENAI_API_KEY`
 from `.env`, then `.env.local`, with process environment variables taking precedence.

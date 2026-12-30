@@ -1,5 +1,8 @@
 # Sustainable A1 study
 
+This page describes the previous decks, still available to other accounts.
+For the owner's new course, see [Swedish in context](SWEDISH_CLOZE.md).
+
 The active course is Swedish A1, using Rivstart A1–A2 and Form i fokus A. Existing cards are sufficient to begin; a current chapter is not required.
 
 ## Daily behaviour
