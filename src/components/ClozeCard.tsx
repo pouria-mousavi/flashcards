@@ -4,6 +4,7 @@ import { reviewState, splitSentence, type Review, type Word } from '../lib/cloze
 import { sentenceNote } from '../lib/sentenceNote';
 import { playTTS, stopTTS } from '../lib/tts';
 import { isWord, lookup, tokenize } from '../lib/wordLookup';
+import SentenceTiles from './SentenceTiles';
 
 interface Props {
   word: Word;
@@ -75,7 +76,9 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
   }, []);
   const [before, after] = splitSentence(current);
   const detail = back && word.personal ? lookup(current.answer, current.sentence) : undefined;
-  const note = back ? detail?.note ?? sentenceNote(word, current) : null;
+  const building = word.kind === 'sentence';
+  const exercise = word.kind && word.sentences.find(s => s.sentence === current.sentence);
+  const note = !back ? null : word.kind ? exercise?.note : detail?.note ?? sentenceNote(word, current);
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   const dragged = useRef(false);
   const { percent, due } = reviewState(past);
@@ -152,7 +155,7 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
       } else if (!dragged.current) flip();
     }}>
       <div className="sc-meta">
-        <span className="sc-label">{early ? 'Extra practice' : due ? 'Review' : 'New word'}</span>
+        <span className="sc-label">{early ? 'Extra practice' : due ? 'Review' : word.kind ? 'New pattern' : 'New word'}</span>
         <span className="sc-mastery" aria-label={percent + '% mastered'}>
           {[25, 50, 75, 100].map(level => <i key={level} data-on={level <= percent} />)}
           {percent}%
@@ -162,10 +165,13 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
         {back ? <div className="sc-pair">
           <span lang="sv" className="sc-sentence">{words(before, 'before')}<mark>{words(current.answer, 'answer')}</mark>{words(after, 'after')}</span>
           <span className="sc-translation">{current.english}</span>
-        </div> : <button className="sc-pair" type="button" aria-describedby="flip-hint">
+        </div> : !building && <button className="sc-pair" type="button" aria-describedby="flip-hint">
           <span lang="sv" className="sc-sentence">{before}<span className="sc-gap" role="img" aria-label="blank" />{after}</span>
           <span className="sc-translation">{current.english}</span>
+          {exercise?.cue && <span className="sc-builder-cue">{exercise.cue}</span>}
         </button>}
+        {building && <SentenceTiles sentence={current.sentence} english={current.english}
+          cue={exercise?.cue ?? 'Build the Swedish sentence.'} back={back} busy={busy} onFlip={flip}/>}
       </div>
       {back ? (
         // Keep the swipe area from capturing taps and drags on replay.
@@ -176,15 +182,17 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
           </button>
           <span className="sc-hint">Tap a word for its meaning</span>
         </div>
-      ) : <span id="flip-hint" className="sc-hint"><FlipHorizontal size={17} />Tap or swipe to flip</span>}
+      ) : !building && <span id="flip-hint" className="sc-hint"><FlipHorizontal size={17} />Tap or swipe to flip</span>}
     </div>
     {back && <div className="sc-extra">
       {selection ? <WordDetails key={selection.id} surface={selection.surface} current={current}
         busy={busy} wordStatus={wordStatus} onLearn={onLearn} onClose={closeLookup}/> : <>
         <div className="sc-meaning">
-          <div><strong lang="sv">{current.word}</strong><span>{detail?.meaning ?? word.gloss}</span></div>
+          {word.kind ? <div><strong>{word.gloss}</strong>
+            <span>{exercise?.fsi ? 'FSI example' : 'Practice for ' + word.tip}</span></div>
+            : <div><strong lang="sv">{current.word}</strong><span>{detail?.meaning ?? word.gloss}</span></div>}
           <button type="button" className="sc-known" disabled={busy} onClick={() => onRate('known')}
-            title="Skip this word until you restore it in My words"><CheckCheck size={16}/>Known</button>
+            title={word.kind ? 'Skip this pattern until you restore it in Grammar' : 'Skip this word until you restore it in My words'}><CheckCheck size={16}/>Known</button>
         </div>
         {note && <p className="sc-note">{note}</p>}
       </>}

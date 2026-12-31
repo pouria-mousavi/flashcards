@@ -6,6 +6,8 @@ import { JSDOM } from 'jsdom';
 import { createElement, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { course } from '../src/data/swedishCourse.ts';
+import { splitSentence } from '../src/lib/cloze.ts';
+import { drills } from '../src/lib/drills.ts';
 
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
   url: 'https://test.local/', pretendToBeVisual: true,
@@ -107,11 +109,16 @@ async function swipe(face, dx, dy = 0) {
 function checkPrompt(row) {
   const face = host.querySelector('.sc-face');
   assert.ok(face);
-  assert.ok(face.querySelector('[aria-label="blank"]'));
-  const [before, after] = row.sentence.split(row.answer);
-  assert.ok(face.textContent.includes(before.trim()) && face.textContent.includes(after.trim()));
+  if (row.word.startsWith('sentence:')) {
+    assert.ok(face.querySelector('.sc-builder-cue')?.textContent);
+    assert.ok(button('Show words'));
+    assert.equal(face.querySelector('.sc-tile-bank, .sc-gap, .sc-sentence'), null);
+    assert.ok(!face.textContent.includes(row.sentence));
+  } else {
+    assert.ok(face.querySelector('[aria-label="blank"]'));
+    assert.equal(face.querySelector('[lang="sv"]').textContent, splitSentence(row).join(''));
+  }
   assert.ok(host.textContent.includes(row.english));
-  assert.ok(!face.querySelector('[lang="sv"]').textContent.toLowerCase().includes(row.answer.toLowerCase()));
   assert.equal(host.querySelector('mark, details, [role="timer"]'), null);
   assert.doesNotMatch(host.textContent, /Previous sentences/i);
   assert.equal(host.querySelector('input, textarea'), null);
@@ -171,7 +178,7 @@ test('look up two neighbours and save each without grading the original or exten
     if (i === 19) assert.equal(host.querySelector('.sc-sentence').textContent, sentence);
     await tap(button('I knew it'));
   }
-  assert.match(host.textContent, /20 \/ 20 words today/);
+  assert.match(host.textContent, /20 \/ 20 cards today/);
   assert.equal(rows[1].result, null);
   assert.equal(rows[2].result, null);
   await tap(button('Keep playing'));
@@ -257,7 +264,7 @@ test('Again holds 11 / 20, rotates the same cards to the back, and survives a re
   checkCount(19);
   await unmount();
   await mount();
-  assert.match(host.textContent, /19 \/ 20 words today/);
+  assert.match(host.textContent, /19 \/ 20 cards today/);
   await tap(button('Continue'));
   checkCount(19);
   for (let i = 0; i < 2; i++) {
@@ -275,7 +282,7 @@ test('Again holds 11 / 20, rotates the same cards to the back, and survives a re
   assert.ok(rows.every(r => r.result === true));
   assert.equal(new Set(rows.map(r => r.sentence)).size, rows.length);
   assert.match(host.textContent, /Daily goal reached/);
-  assert.match(host.textContent, /20 \/ 20 words today/);
+  assert.match(host.textContent, /20 \/ 20 cards today/);
   await tap(button('Back home'));
   assert.equal(button('Review').disabled, true);
 });
@@ -431,7 +438,7 @@ test('the library hides ungraded words and reveals history only on request', asy
   await tap(checkPrompt(rows[1]));
   await tap(button('I knew it'));
   await tap(host.querySelector('[aria-label="Leave session"]'));
-  assert.match(host.textContent, /1 \/ 20 words today/);
+  assert.match(host.textContent, /1 \/ 20 cards today/);
   await tap(host.querySelector('.sc-browse'));
   assert.equal(host.querySelectorAll('details').length, 1);
   assert.equal(host.querySelector('details').open, false);
@@ -489,7 +496,7 @@ test('Known skips a target across reloads and the library can restore it without
   checkPrompt(rows[1]);
   await unmount();
   await mount();
-  assert.match(host.textContent, /0 \/ 20 words today/);
+  assert.match(host.textContent, /0 \/ 20 cards today/);
   assert.equal(button('Review').disabled, true);
   await tap(host.querySelector('.sc-browse'));
   await tap(host.querySelector('summary'));
@@ -502,7 +509,7 @@ test('Known skips a target across reloads and the library can restore it without
   checkPrompt(rows[2]);
 });
 
-test('the 20-word goal is a milestone, never a lock', async () => {
+test('the 20-card goal is a milestone, never a lock', async () => {
   await mount();
   await tap(button('Play'));
   for (let i = 0; i < 25; i++) {
@@ -515,14 +522,14 @@ test('the 20-word goal is a milestone, never a lock', async () => {
     await tap(button('I knew it'));
   }
   await tap(host.querySelector('[aria-label="Leave session"]'));
-  assert.match(host.textContent, /25 \/ 20 words today/);
+  assert.match(host.textContent, /25 \/ 20 cards today/);
   assert.equal(button('Continue').disabled, false);
   assert.equal(host.querySelector('.sc-track div').style.width, '100%');
   assert.equal(host.querySelector('[role=timer]'), null);
 });
 
 test('a quiet day offers extra practice under Play without opening Review', async () => {
-  for (const word of course) {
+  for (const word of [...course, ...drills.values()]) {
     for (let i = 0; i < 2; i++) {
       rows.push({ ...word.sentences[i], word: word.key, revision: i + 1, result: true,
         rated_at: new Date(Date.now() - (5 - i * 2) * 86400000).toISOString() });
@@ -538,7 +545,7 @@ test('a quiet day offers extra practice under Play without opening Review', asyn
   await tap(button('I knew it'));
   await tap(host.querySelector('[aria-label="Leave session"]'));
   assert.equal(button('Review').disabled, true);
-  assert.match(host.textContent, /1 \/ 20 words today/);
+  assert.match(host.textContent, /1 \/ 20 cards today/);
   await tap(button('Continue'));
   const missed = { ...rows.at(-1) };
   await tap(button('Flip card'));
@@ -546,7 +553,7 @@ test('a quiet day offers extra practice under Play without opening Review', asyn
   checkCount(1);
   await tap(host.querySelector('[aria-label="Leave session"]'));
   assert.equal(button('Review').disabled, true);
-  assert.match(host.textContent, /1 \/ 20 words today/);
+  assert.match(host.textContent, /1 \/ 20 cards today/);
   await tap(button('Continue'));
   for (let i = 1; i < 19; i++) {
     checkCount(i);
@@ -561,4 +568,104 @@ test('a quiet day offers extra practice under Play without opening Review', asyn
   await tap(button('I knew it'));
   await tap(button('Back home'));
   assert.equal(button('Review').disabled, true);
+});
+
+function openDrill(word, index = 0) {
+  const { sentence, english, answer } = drills.get(word).sentences[index];
+  const row = { sentence, english, answer, word, revision: 1, rated_at: null, result: null };
+  rows.push(row);
+  return row;
+}
+
+test('tiles handle repeated words, undo, reveal, audio, lookup and a successful self-grade', async () => {
+  const row = openDrill('sentence:before-phrases');
+  await mount();
+  await tap(button('Continue'));
+  checkPrompt(row);
+  await swipe(button('Show words'), 0);
+  await tap(button('Show words'));
+  const bank = () => [...host.querySelectorAll('.sc-tile-bank button:enabled')];
+  const words = row.sentence.toLowerCase().replace('.', '').split(' ');
+  assert.notDeepEqual(bank().map(b => b.textContent), words);
+  assert.equal(bank().filter(b => b.textContent === 'det').length, 2);
+  await swipe(bank()[0], -100);
+  await tap(bank()[0]);
+  await tap(host.querySelector('.sc-tile-answer button'));
+  assert.equal(bank().length, words.length);
+  for (const word of words) await tap(bank().find(b => b.textContent === word));
+  assert.equal(bank().length, 0);
+  assert.equal(clips.length, 0);
+  checkCount(0);
+  await tap(button('Flip card'));
+  assert.equal(host.querySelector('.sc-tile-feedback').dataset.match, 'true');
+  assert.equal(host.querySelector('.sc-note').textContent, drills.get(row.word).sentences[0].note);
+  assert.equal(row.result, null);
+  assert.deepEqual(clips, [[row.sentence, 'sv', row.answer]]);
+  await tap(host.querySelector('.sc-replay'));
+  assert.equal(clips.length, 2);
+  await tap(host.querySelector('.sc-word'));
+  assert.ok(host.querySelector('.sc-lookup'));
+  await tap(button('I knew it'));
+  assert.equal(row.result, true);
+  checkCount(1);
+});
+
+test('a different order shows a comparison and never auto-grades or advances a retry', async () => {
+  const row = openDrill('sentence:past-time');
+  await mount();
+  await tap(button('Continue'));
+  await tap(button('Show words'));
+  for (const tile of host.querySelectorAll('.sc-tile-bank button')) await tap(tile);
+  await tap(button('Flip card'));
+  assert.match(host.querySelector('.sc-tile-feedback').textContent, /Your order/);
+  assert.equal(row.result, null);
+  await tap(button('Again'));
+  checkCount(0);
+  const session = JSON.parse(localStorage.getItem('svenska:session:v1:uid:play'));
+  assert.equal(session.queue.at(-1).sentence, row.sentence);
+});
+
+test('a grammar cue resolves ownership and Known can be restored separately from words', async () => {
+  const row = openDrill('grammar:ownership');
+  await mount();
+  await tap(button('Continue'));
+  const front = checkPrompt(row);
+  assert.match(front.textContent, /belongs to Erik/);
+  await tap(front);
+  assert.equal(host.querySelector('mark').textContent, 'sin');
+  assert.match(host.querySelector('.sc-note').textContent, /en fåtölj/);
+  await tap(button('Known'));
+  checkCount(1);
+  await tap(host.querySelector('[aria-label="Leave session"]'));
+  await tap(host.querySelector('.sc-browse'));
+  assert.equal(host.querySelector('.sc-lib-level'), null);
+  await tap(button('Grammar'));
+  assert.doesNotMatch(host.textContent, /grammar:ownership/);
+  assert.equal(host.querySelectorAll('.sc-guide .sc-lib-entry').length, 20);
+  assert.equal(host.querySelector('.sc-lib-level').textContent, 'Known');
+  const entry = host.querySelector('.sc-lib-entry');
+  assert.equal(entry.open, false);
+  await tap(entry.querySelector('summary'));
+  assert.equal(entry.querySelector('[lang="sv"]').textContent, row.sentence);
+  await tap(button('Restore to practice'));
+  assert.equal(row.skip_state, 'restored');
+  assert.equal(host.querySelector('.sc-lib-level').textContent, '0%');
+  assert.equal(host.querySelector('.sc-restore'), null);
+});
+
+test('grammar guide lessons stay collapsed until requested and reach specific FSI pages', async () => {
+  await mount();
+  await tap(host.querySelector('.sc-browse'));
+  await tap(button('Grammar'));
+  assert.equal(host.querySelector('.sc-guide-body'), null);
+  for (const summary of host.querySelectorAll('.sc-guide .sc-lib-entry > summary')) {
+    await act(async () => {
+      summary.click();
+      await new Promise(resolve => window.setTimeout(resolve, 0));
+    });
+  }
+  assert.equal(host.querySelectorAll('.sc-guide-body').length, 20);
+  assert.ok(host.querySelectorAll('.sc-guide-scroll table').length > 10);
+  const links = [...host.querySelectorAll('.sc-guide a')].map(a => a.href);
+  for (const page of [77, 137, 139, 194, 416]) assert.ok(links.some(link => link.endsWith('.pdf#page=' + page)));
 });

@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { blankKey, identity, planRound, reviewState, splitSentence } from '../src/lib/cloze.ts';
+import { drills, mixedCourse } from '../src/lib/drills.ts';
+import { tokenize, isWord, lookup } from '../src/lib/wordLookup.ts';
+import { firstPractice } from '../src/lib/personalCourse.ts';
+import { grammarPractice } from '../src/data/grammarPractice.ts';
+import { sentencePractice } from '../src/data/sentencePractice.ts';
+import { fsiDrills } from '../src/data/fsiDrills.ts';
+import { fsi } from '../src/data/swedishFsi.ts';
+
+const today = '2026-12-01';
+const words = [...mixedCourse([]).values()];
+const clear = (row, day = today) => ({ ...row, result: true, rated_at: day + 'T12:00:00Z' });
+const counts = round => ['vocabulary', 'grammar', 'sentence']
+  .map(kind => round.filter(r => (drills.get(r.word)?.kind ?? 'vocabulary') === kind).length);
+
+test('all practice examples have one exact focus, explanations, lookup and a usable cue for building', () => {
+  const unique = new Set();
+  assert.equal(drills.size, grammarPractice.length + sentencePractice.length);
+  for (const [key, word] of drills) {
+    assert.match(key, /^(grammar|sentence):[a-z0-9-]{1,60}$/);
+    assert.ok(word.sentences.length >= 12);
+    assert.ok(word.sentences[0].fsi, key);
+    for (const row of word.sentences) {
+      const [a, b] = splitSentence(row);
+      assert.equal(a + row.answer + b, row.sentence);
+      assert.ok(row.note && row.english && !row.sentence.match(/[[\]]/));
+      assert.ok(!unique.has(identity(row.sentence)), row.sentence);
+      unique.add(identity(row.sentence));
+      if (word.kind === 'sentence') assert.ok(row.cue && !row.cue.includes(row.sentence), row.sentence);
+      else assert.ok(!tokenize(a + ' ' + b).some(w => w.toLowerCase() === row.answer.toLowerCase()), row.sentence);
+      for (const w of tokenize(row.sentence).filter(isWord)) assert.ok(lookup(w).learnable, w);
+    }
+  }
+  for (const [key, examples] of Object.entries(fsiDrills)) {
+    const direct = drills.get(key).sentences.filter(row => row.fsi);
+    assert.deepEqual(direct.map(r => [r.sentence, r.english, r.answer]),
+      examples.map(([i, answer]) => [fsi[i][0], fsi[i][1], answer]));
+  }
+});
+
+test('one Play weaves A2 FSI grammar, time prepositions and building through vocabulary, including on a review day', () => {
+  const { round } = planRound(words, [], today);
+  assert.deepEqual(counts(round), [10, 5, 5]);
+  assert.equal(new Set(round.map(r => identity(r.sentence))).size, 20);
+  assert.ok(round.some(r => r.word === 'grammar:time-expressions' && r.answer === 'om'));
+  for (const [i, row] of round.entries()) {
+    const word = drills.get(row.word);
+    assert.equal(word?.kind, [undefined, undefined, 'grammar', 'sentence'][i % 4]);
+    if (word) {
+      const list = word.kind === 'grammar' ? grammarPractice : sentencePractice;
+      assert.equal(list.find(x => x.id === word.key.split(':')[1]).level, 2);
+    }
+  }
+  const old = round.map(r => clear(r));
+  const next = planRound(words, old, '2026-12-02');
+  assert.deepEqual(counts(next.round), [10, 5, 5]);
+  assert.equal(next.reviews, 20);
+  for (const r of next.round) {
+    assert.equal(r.revision, 2);
+    assert.notEqual(r.sentence, old.find(x => x.word === r.word).sentence);
+  }
+  assert.deepEqual(planRound(words, old, today, true).round, []);
+  assert.deepEqual(counts(planRound(words, old, today).round), [10, 5, 5]);
+});
+
+test('unfinished vocabulary is kept in the mix, skipped categories give up their slots, Review stays due only', () => {
+  const vocab = words.filter(w => !w.kind);
+  const pending = planRound(vocab, [], today).round.slice(0, 8);
+  const mixed = planRound(words, pending, today).round;
+  assert.deepEqual(counts(mixed), [10, 5, 5]);
+  assert.deepEqual(mixed.filter(r => pending.includes(r)), pending);
+  const known = [...drills.values()].map(w => ({ ...clear(w.sentences[0]), revision: 1, word: w.key, skip_state: 'known' }));
+  assert.deepEqual(counts(planRound(words, known, today).round), [20, 0, 0]);
+  const due = mixed.find(r => r.word.startsWith('sentence:'));
+  assert.deepEqual(planRound(words, [...pending, clear(due)], '2026-12-15', true).round.map(r => r.word), [due.word]);
+});
+
+test('grammar and sentence patterns have four independent steps and protect the 180-day example', () => {
+  for (const word of drills.values()) {
+    const history = [];
+    let day = today;
+    for (let i = 1; i <= 5; i++) {
+      const prompt = planRound([word], history, day).round[0];
+      assert.equal(prompt.revision, i);
+      assert.ok(history.every(r => r.sentence !== prompt.sentence));
+      assert.deepEqual(planRound([word], [...history, prompt], day).round, [prompt]);
+      history.push(clear(prompt, day));
+      const state = reviewState(history);
+      assert.equal(state.percent, Math.min(100, i * 25));
+      day = state.due;
+    }
+  }
+});
+
+test('a shared grammar and vocabulary gap is never repeated under a different key', () => {
+  const drill = drills.get('grammar:position-verbs');
+  const example = drill.sentences[0];
+  const vocab = { key: example.answer, sentences: [example, { sentence: 'Boken ligger här.', answer: 'ligger', english: 'The book is here.' }] };
+  const answered = clear({ ...example, word: drill.key, revision: 1 });
+  const tomorrow = '2026-12-02';
+  const next = planRound([vocab], [answered], tomorrow).round[0];
+  assert.notEqual(blankKey(next), blankKey(answered));
+  const reverse = planRound([drill], [{ ...answered, word: example.answer }], tomorrow).round[0];
+  assert.notEqual(blankKey(reverse), blankKey(answered));
+  assert.notEqual(blankKey(firstPractice(example.answer, [answered], [])), blankKey(answered));
+});
+
+test('a month with missed days keeps one mixed goal, protects later steps and never reuses a blank', () => {
+  const rows = [];
+  const retired = new Set();
+  for (let day = 1; day <= 31; day++) {
+    if ([7, 8, 11, 22].includes(day)) continue;
+    const date = '2026-12-' + String(day).padStart(2, '0');
+    const { round, studiedToday } = planRound(words, rows, date);
+    assert.equal(studiedToday, 0);
+    assert.deepEqual(counts(round), [10, 5, 5], date);
+    for (const r of round) {
+      assert.ok(!retired.has(blankKey(r)), r.sentence);
+      retired.add(blankKey(r));
+      rows.push(clear(r, date));
+    }
+  }
+});

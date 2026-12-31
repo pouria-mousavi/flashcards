@@ -31,6 +31,8 @@ before(async () => {
   await db.exec(readFileSync(migration, 'utf8'));
   const known = new URL('../supabase/migrations/20261230225726_swedish_known_and_contexts.sql', import.meta.url);
   await db.exec(readFileSync(known, 'utf8'));
+  const drills = new URL('../supabase/migrations/20261231185852_swedish_drill_reviews.sql', import.meta.url);
+  await db.exec(readFileSync(drills, 'utf8'));
 });
 
 async function login(uid) {
@@ -39,7 +41,7 @@ async function login(uid) {
 }
 
 beforeEach(async () => {
-  await db.exec('reset role; truncate public.swedish_word_reviews');
+  await db.exec('reset role; truncate public.swedish_word_reviews, public.swedish_drill_reviews');
   await login(owner);
 });
 after(async () => db.close());
@@ -53,6 +55,44 @@ const finish = (result, revision = 1) => db.query(`
   update public.swedish_word_reviews set result = $1
   where word = 'väntar' and revision = $2 returning *
 `, [result, revision]).then(r => r.rows);
+
+test('rules have their own private review history, independent of the example word', async () => {
+  const insert = (key, revision = 1, pair = first) => db.query(`
+    insert into public.swedish_drill_reviews (word, revision, sentence, answer, english)
+    values ($1,$2,$3,'på',$4) returning *`, [key, revision, ...pair]);
+  const read = async () => (await db.query('select * from public.swedish_drill_reviews')).rows;
+  const update = async () => (await db.query("update public.swedish_drill_reviews set result = true, skip_state = 'known' returning *")).rows;
+  const original = await reserve(1, first, 'på');
+  const key = 'grammar:verb-on';
+  await assert.rejects(insert('på'), { code: '23514' });
+  await insert(key);
+  await assert.rejects(insert(key, 2, second), duplicate);
+  await assert.rejects(db.query('delete from public.swedish_drill_reviews'), denied);
+  await assert.rejects(db.query('update public.swedish_drill_reviews set rated_at = now()'), denied);
+  await login('');
+  await assert.rejects(read(), denied);
+  await assert.rejects(insert(key), denied);
+  for (const id of [unapproved, friend]) {
+    await login(id);
+    assert.deepEqual(await read(), []);
+    assert.deepEqual(await update(), []);
+    if (id === unapproved) await assert.rejects(insert(key), denied);
+    else await insert(key);
+  }
+  await login(owner);
+  const [known] = await update();
+  assert.ok(known.rated_at instanceof Date);
+  await assert.rejects(insert(key, 2, second), duplicate);
+  await db.query("update public.swedish_drill_reviews set skip_state = 'restored'");
+  assert.deepEqual(await read(), [{ ...known, skip_state: 'restored' }]);
+  await assert.rejects(insert(key, 2), duplicate);
+  await insert(key, 2, second);
+  await insert('sentence:statement');
+  await db.query('update public.swedish_drill_reviews set result = true where result is null');
+  assert.equal((await read()).every(r => r.rated_at && r.result), true);
+  assert.deepEqual(await update(), []);
+  assert.deepEqual(await history(), [original]);
+});
 
 test('anonymous and unapproved accounts cannot read, reserve or finish someone’s sentence', async () => {
   const saved = await reserve();

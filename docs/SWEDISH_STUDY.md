@@ -1,4 +1,4 @@
-# Swedish at A1 in 20 minutes
+# Swedish at A2 in 20 minutes
 
 **Keep the flashcards for recall. Give yourself a chance to build a sentence from scratch every day.** A blank lets you practise *grannen* while the card supplies the word order. Making your own sentence gives you practice choosing that order.
 
@@ -8,9 +8,9 @@ These are rough shares of your study time. Skip the timer. If you miss a day, st
 
 | Time | What to do |
 | --- | --- |
-| 8 min | **Cards.** Try to recall the missing word before you flip. Listen to the full sentence. If another word gets in the way, look it up. Save a word you'd like to use yourself. It's fine to pause before 20 cards. |
+| 8 min | **Play.** Recall a missing word or build a sentence. Start from memory, then tap **Show words** if you need help. Flip to listen and compare. You can pause before 20 cards. |
 | 4 min | **Rivstart A1–A2.** Read or listen to a short dialogue. Pick one useful line you mostly understand. Picture who is speaking and what they want. |
-| 4 min | **Form i fokus A.** Find one matching pattern, such as *ordföljd* (word order). Read the example, try two exercises, then check your answers. |
+| 4 min | **FSI or Form i fokus A.** Pick one pattern that came up in Play. Try two variations from the [FSI word order exercises](https://s3.amazonaws.com/101languages/swedish/FSI/Swedish-Basic_Text.pdf#page=194) or your workbook. Check your answers. |
 | 4 min | **Close the books.** Change one detail in the line, then make a sentence about your own day. Compare it with the model. If you're unsure, take that one sentence to your teacher. Try it again from memory tomorrow. |
 
 ## One card, two ways to practise

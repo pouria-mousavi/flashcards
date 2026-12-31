@@ -6,7 +6,8 @@ import { advance, newSession, remember, resume, type Session } from '../lib/cloz
 import { studyDay } from '../lib/studyTime';
 import { ChangedReview, rateWord, readReviews, reserve, restoreWord } from '../lib/wordStore';
 import { stopTTS } from '../lib/tts';
-import { firstPractice, personalCourse } from '../lib/personalCourse';
+import { firstPractice } from '../lib/personalCourse';
+import { mixedCourse } from '../lib/drills';
 import AccountPanel from './AccountPanel';
 import ClozeCard from './ClozeCard';
 import CourseLibrary from './CourseLibrary';
@@ -36,10 +37,11 @@ export default function SwedishCourse({ role }: { role: Role }) {
   const [today, setToday] = useState(() => studyDay(Date.now()));
   const lock = useRef(false);
   const generation = useRef(0);
-  const words = useMemo(() => personalCourse(rows ?? []), [rows]);
+  const words = useMemo(() => mixedCourse(rows ?? []), [rows]);
   const plan = useMemo(() => planRound([...words.values()], rows ?? [], today), [words, rows, today]);
   const histories = useMemo(() => groupHistory(rows ?? []), [rows]);
   const current = round?.queue[round.index];
+  const kind = current && words.get(current.word)?.kind;
   const completedElsewhere = current && histories.get(current.word)?.some(
     r => r.revision === current.revision && r.result !== null);
   const metGoal = plan.studiedToday >= dailyGoal;
@@ -99,7 +101,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
       }
       if (e instanceof ChangedReview) {
         home();
-        setError('This word was reviewed elsewhere. Refresh your reviews to continue.');
+        setError('This card was reviewed elsewhere. Refresh your reviews to continue.');
       } else {
         setError('Couldn’t confirm the save. Check your connection and try again.');
       }
@@ -192,19 +194,19 @@ export default function SwedishCourse({ role }: { role: Role }) {
       </div>}
       {view === 'home' && <section className="sc-home">
         <div className="sc-intro">
-          <span className="sc-label">Swedish from English</span>
+          <span className="sc-label">Swedish from English · A2</span>
           <h1>Swedish in context</h1>
-          <p>{pending ? 'Continue where you left off. Missed words come back at the end.'
+          <p>{pending ? 'Continue where you left off. Take it at your own pace.'
             : metGoal ? 'Daily goal reached. Play more whenever you like.' : plan.studiedToday
-            ? 'Each word counts once a day. Take it at your own pace.' : 'Find the missing word. Flip to hear the full sentence.'}</p>
+            ? 'Each card counts once a day. Take it at your own pace.' : 'Fill the gap or build a sentence. Flip to hear it in Swedish.'}</p>
         </div>
         <div className="sc-panel">
           <div className="sc-collection">
             <div className="sc-stamp" aria-hidden="true"><Layers size={31} strokeWidth={2}/></div>
-            <div><h2>Everyday Swedish</h2><p>{words.size} words &amp; expressions</p></div>
+            <div><h2>Everyday Swedish</h2><p>Vocabulary, grammar &amp; sentences</p></div>
           </div>
           <div className="sc-track" aria-hidden="true"><div style={{ width: Math.min(100, 100 * plan.studiedToday / dailyGoal) + '%' }}/></div>
-          <div className="sc-stats"><span>{plan.studiedToday} / {dailyGoal} words today</span>
+          <div className="sc-stats"><span>{plan.studiedToday} / {dailyGoal} cards today</span>
             <span>{plan.known > 0 ? plan.known + ' known' : plan.mastered + ' mastered'}</span></div>
           <div className="sc-buttons">
             <button type="button" disabled={!canPlay} className="sc-button" onClick={() => start(false)}>
@@ -214,24 +216,25 @@ export default function SwedishCourse({ role }: { role: Role }) {
               <RotateCcw size={18}/>Review
             </button>
           </div>
-          <p className="sc-fine">{plan.known === words.size ? 'All words marked known. Restore any of them in My words.'
+          <p className="sc-fine">{plan.known === words.size ? 'All cards marked known. Restore any of them in the library.'
             : plan.extraPractice ? 'All caught up. Extra practice counts toward today’s goal.'
-            : plan.depleted > 0 ? 'Some words are waiting for fresh sentences. Your progress is saved.'
+            : plan.depleted > 0 ? 'Some cards are waiting for fresh sentences. Your progress is saved.'
             : !plan.round.length && plan.nextDay ? 'Next review on ' + new Date(plan.nextDay).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
-            : '20 cards · Missed words come back at the end'}</p>
+            : '20 cards · Missed cards come back at the end'}</p>
         </div>
         <button type="button" className="sc-browse" disabled={busy} onClick={() => setView('library')}>
-          <BookOpen size={22}/><span><strong>My words &amp; sentences</strong><small>Past examples and the FSI Swedish course</small></span><ChevronRight size={20}/>
+          <BookOpen size={22}/><span><strong>Library</strong><small>My words, grammar and FSI Swedish</small></span><ChevronRight size={20}/>
         </button>
       </section>}
       {view === 'study' && round && current && <>
         <header className="sc-bar sc-playbar">
           <button disabled={busy} className="sc-icon" onClick={home} aria-label="Leave session"><X size={21}/></button>
-          <span>{round.turn >= round.size ? 'Try again' : 'Everyday Swedish'}</span>
+          <span>{kind === 'sentence' ? 'Build a sentence' : kind === 'grammar' ? 'Grammar'
+            : round.turn >= round.size ? 'Try again' : 'Everyday Swedish'}</span>
           <span className="sc-label" role="status" aria-label={round.index + ' of ' + round.size + ' cards cleared'}>{round.index} / {round.size}</span>
         </header>
         {completedElsewhere && !busy ? <section className="sc-finish">
-          <p role="status">You already reviewed this word on another device.</p>
+          <p role="status">You already reviewed this card on another device.</p>
           <button className="sc-button" onClick={home}>Back home</button>
         </section> : <ClozeCard word={words.get(current.word)!} current={current}
           today={today} past={past} busy={busy} onRate={rate} wordStatus={wordStatus} onLearn={learn}/>}
@@ -239,10 +242,10 @@ export default function SwedishCourse({ role }: { role: Role }) {
       {view === 'done' && round && <section className="sc-finish">
         <span className="sc-stamp"><Check size={30}/></span>
         <h1>{metGoal && round.startCount < dailyGoal ? 'Daily goal reached!' : 'Session complete'}</h1>
-        <p>{plan.studiedToday} / {dailyGoal} words today. {plan.extraPractice
+        <p>{plan.studiedToday} / {dailyGoal} cards today. {plan.extraPractice
           ? 'Reviews complete. You can practise more with fresh sentences.'
           : round.skipped > 0
-          ? 'You can restore known words in My words.'
+          ? 'You can restore known cards in the library.'
           : metGoal ? 'Take a break or keep going.' : 'The next scheduled step brings a new sentence.'}</p>
         {plan.round.length > 0 && <button className="sc-button" disabled={!canPlay} onClick={() => start(false)}>Keep playing<ArrowRight size={18}/></button>}
         <button className="sc-button sc-outline" disabled={busy} onClick={home}><ArrowLeft size={18}/>Back home</button>

@@ -6,10 +6,11 @@ export type WordSeed = [string, string, string, Pair[]];
 export type Sentence = { sentence: string; english: string; answer: string };
 export type Word = {
   key: string;
+  kind?: 'grammar' | 'sentence';
   personal?: boolean;
   gloss: string;
   tip: string;
-  sentences: Sentence[];
+  sentences: (Sentence & { note?: string; cue?: string; fsi?: boolean })[];
 };
 export type Review = Sentence & {
   word: string;
@@ -26,6 +27,12 @@ export const dailyGoal = 20;
 /** Match punctuation, spacing and case edits to the same sentence. */
 export function identity(sentence: string) {
   return sentence.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+// A grammar gap can also be a vocabulary target. Protect the exact blank
+// across both histories while allowing a different word in the same line.
+export function blankKey(row: Sentence) {
+  return identity(row.answer) + '|' + identity(row.sentence);
 }
 
 export function splitSentence(row: Sentence) {
@@ -75,6 +82,7 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
   const groups = groupHistory(rows);
   const studied = new Set<string>();
   const shownToday = new Set<string>();
+  const seenBlanks = new Set(rows.map(blankKey));
   for (const row of rows) {
     if (row.rated_at && studyDay(Date.parse(row.rated_at)) === day) {
       shownToday.add(identity(row.sentence));
@@ -113,9 +121,10 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
     let remaining = 0;
     // Keep distinct prompts for all remaining steps and the first
     // long-term review of a saved word, even if the learner plays extra.
-    const reserved = word.personal ? Math.max(1, 5 - state.percent / 25) : 1;
+    const reserved = word.personal || word.kind ? Math.max(1, 5 - state.percent / 25) : 1;
     for (const s of word.sentences) {
-      if (!used.has(identity(s.sentence)) && ++remaining === (early ? reserved + 1 : 1)) break;
+      if (!used.has(identity(s.sentence)) && !seenBlanks.has(blankKey(s)) &&
+        ++remaining === (early ? reserved + 1 : 1)) break;
     }
     if (!remaining) {
       depleted++;
@@ -134,28 +143,53 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
   optional.sort((a, b) => a.last.localeCompare(b.last) || a.due.localeCompare(b.due));
   const round: Review[] = [];
   const inRound = new Set<string>();
+  const lanes = { vocabulary: [] as Review[], grammar: [] as Review[], sentence: [] as Review[] };
+  const kinds = new Map<string, keyof typeof lanes>(words.map(w => [w.key, w.kind ?? 'vocabulary']));
+  const mixed = !reviewOnly && words.some(w => w.kind);
   function include(attempt: Review) {
     const id = identity(attempt.sentence);
     if (inRound.has(id)) return;
     inRound.add(id);
     round.push(attempt);
+    lanes[kinds.get(attempt.word)!].push(attempt);
   }
   for (const attempt of pending) {
     if (round.length >= roundSize) break;
     include(attempt);
   }
   // The daily target is a milestone, never a reason to interrupt a session.
-  // Only Play fills spare slots with new words and then optional practice.
-  const candidates = reviewOnly ? ready : [...ready, ...fresh, ...optional];
-  for (const { word, used, revision } of candidates) {
-    if (round.length >= roundSize) break;
-    const available = (s: Sentence) => !used.has(identity(s.sentence)) && !inRound.has(identity(s.sentence));
+  // Pending attempts always keep their place. Each category uses its due
+  // work, new targets, then safe extra practice before giving up slots.
+  function addCandidate({ word, used, revision }: Candidate) {
+    const available = (s: Sentence) => !used.has(identity(s.sentence)) && !inRound.has(identity(s.sentence))
+      && !seenBlanks.has(blankKey(s));
     // A sibling blank is more useful on another day. Allow it sooner only if
     // there is no other unused sentence for this word, never twice in a round.
     const example = word.sentences.find(s => available(s) && !shownToday.has(identity(s.sentence)))
       ?? word.sentences.find(available);
-    if (!example) continue;
-    include({ ...example, word: word.key, revision, result: null, rated_at: null });
+    if (example) include({ sentence: example.sentence, english: example.english, answer: example.answer,
+      word: word.key, revision, result: null, rated_at: null });
+  }
+  const candidates = reviewOnly ? ready : [...ready, ...fresh, ...optional];
+  const spare: Candidate[] = [];
+  for (const candidate of candidates) {
+    if (round.length >= roundSize) break;
+    const kind = candidate.word.kind ?? 'vocabulary';
+    if (mixed && lanes[kind].length >= (kind === 'vocabulary' ? 10 : 5)) spare.push(candidate);
+    else addCandidate(candidate);
+  }
+  for (const candidate of spare) {
+    if (round.length >= roundSize) break;
+    addCandidate(candidate);
+  }
+  if (mixed) {
+    // Keep an interrupted prompt first, then weave short runs together.
+    const order = [lanes.vocabulary, lanes.vocabulary, lanes.grammar, lanes.sentence];
+    let slot = pending.length ? order.indexOf(lanes[kinds.get(pending[0].word)!]) : 0;
+    for (let i = 0; i < round.length; i++) {
+      while (!order[slot % order.length].length) slot++;
+      round[i] = order[slot++ % order.length].shift()!;
+    }
   }
   return {
     round, studiedToday: studied.size, known,

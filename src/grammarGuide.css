@@ -1,0 +1,78 @@
+.sc-guide-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.sc-guide-body p { margin: 0; }
+.sc-guide-body h3 {
+  margin: 0 0 8px;
+  color: var(--green);
+  font-size: .9rem;
+  font-weight: 800;
+}
+.sc-guide-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overscroll-behavior-inline: contain;
+}
+.sc-guide-scroll:focus-visible { outline: 2px solid var(--blue); }
+.sc-guide-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .85rem;
+  line-height: 1.4;
+  overflow-wrap: normal;
+}
+.sc-guide-scroll :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+  padding: 9px;
+  min-width: 5.2rem;
+}
+.sc-guide-scroll th { font-weight: 700; }
+.sc-guide-scroll thead { background: var(--wash); color: var(--green); }
+.sc-guide-scroll tbody tr { border-top: 1px solid var(--line); }
+.sc-guide-pattern {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--ground);
+}
+.sc-guide-slots { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.sc-guide-slots span {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 0 var(--line);
+  font-size: .8rem;
+  font-weight: 700;
+}
+.sc-guide-pair + .sc-guide-pair { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sc-guide-body p[lang="sv"] { font-size: .96rem; font-weight: 700; }
+.sc-guide-body p[lang="en"] { margin-top: 2px; color: var(--muted); }
+.sc-guide-body .sc-guide-hint { color: var(--green); margin-top: 3px; font-size: .82rem; font-weight: 600; }
+.sc-guide-note { padding-left: 12px; border-left: 3px solid var(--line); }
+.sc-guide .sc-guide-full > summary {
+  padding: 10px 0;
+  min-height: 44px;
+  font-weight: 700;
+  color: var(--blue);
+  background: transparent;
+  border-top: 1px solid var(--line);
+}
+.sc-guide .sc-guide-full:not([open]) > summary svg { transform: none; color: currentColor; }
+.sc-guide-full p + p { margin-top: 10px; }
+.sc-guide-body a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  min-height: 44px;
+  color: var(--green);
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+.sc-guide-body a svg { flex: none; }

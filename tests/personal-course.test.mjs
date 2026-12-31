@@ -58,10 +58,10 @@ test('meanings match the staircase, the visit, and the wait for the bus', () => 
   assert.equal(lookup('constructor').learnable, false);
 });
 
-test('A1 ordering starts simply, adapts to Known and retains the original examples and reservations', () => {
+test('A2 ordering allows one unfamiliar neighbour, adapts to Known and retains existing reservations', () => {
   const ranked = personalCourse([]);
   assert.equal(ranked.size, course.length);
-  assert.equal(ranked.get('grannen').sentences[0].sentence, 'Är grannen hemma nu?');
+  assert.equal(ranked.get('grannen').sentences[0].sentence, 'Har du pratat med grannen idag?');
   assert.ok(ranked.get('grannen').sentences.some(s => s.sentence === source));
   assert.equal(course.find(w => w.key === 'grannen').sentences[0].sentence, source);
   assert.deepEqual(planRound([...ranked.values()], [original], '2026-07-01').round[0], original);

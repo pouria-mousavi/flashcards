@@ -3,7 +3,7 @@ import { extraExamples } from '../data/extraExamples.ts';
 import { contexts0 } from '../data/contexts0.ts';
 import { contexts1 } from '../data/contexts1.ts';
 import { contexts2 } from '../data/contexts2.ts';
-import { groupHistory, identity, reviewState, type Review, type Sentence, type Word } from './cloze.ts';
+import { blankKey, groupHistory, identity, reviewState, type Review, type Sentence, type Word } from './cloze.ts';
 import { isWord, lookup, tokenize } from './wordLookup.ts';
 
 const core = new Map(course.map(word => [word.key, word]));
@@ -47,7 +47,7 @@ export function targetFor(surface: string): Word | undefined {
   return { key, gloss: entry.meaning, tip: entry.forms, sentences, personal: true };
 }
 
-// A small initial estimate for A1. This never awards credit or removes
+// A starting estimate for A2. This never awards credit or removes
 // a card. Actual practice and Known override estimates in both directions.
 const starter = new Set((
   'jag du han hon den det vi ni de mig dig sig honom henne oss er dem min mitt mina din ditt dina vår vårt våra sin sitt sina ' +
@@ -55,7 +55,10 @@ const starter = new Set((
   'kan ska vill får få gör göra vad vem vilken vilket vilka hur när vart varför ja nej tack hej bra lite mycket alla mer bara nu ' +
   'idag morgon igår kväll dag varje hemma igen går gå åker kommer komma tar ta bor jobbar ser läsa läser äter väntar ' +
   'frukost kaffe vatten mat barn man mamma pappa syster vän katt hund cykel buss bussen tåg tåget svenska tid skolan skola ' +
-  'ett två tre fyra fem sex sju åtta nio tio stor liten god nytt ny nya'
+  'ett två tre fyra fem sex sju åtta nio tio stor liten god nytt ny nya ' +
+  'skulle kunde ville måste fick hade gjorde såg gick kom bodde blev vet säger sa tycker behöver ' +
+  'först sedan efter före redan alltid ofta ibland aldrig hemma hem ute bort nu snart tidigt sent ' +
+  'måndag fredag lördag söndag helgen vecka klockan timmar år jobbet huset stan affären stationen'
 ).split(' '));
 
 const tokenCache = new WeakMap<Sentence, string[]>();
@@ -70,10 +73,10 @@ function surrounding(row: Sentence) {
 }
 
 function preferred(word: Word, known: Set<string>, stage: number) {
-  // Prefer a short scaffold first. Later steps allow one, then two
-  // unfamiliar neighbours. Preserve authored order among equal scores.
-  const allowance = Math.floor(stage / 2);
-  const preferredLength = 3 + stage;
+  // Start with up to one unfamiliar neighbour. Later reviews can draw
+  // on longer examples. Preserve authored order among equal scores.
+  const allowance = 1 + Math.floor(stage / 2);
+  const preferredLength = 4 + stage;
   const rated = word.sentences.map(row => {
     const tokens = surrounding(row);
     const unknown = tokens.reduce((n, token) => n + Number(!known.has(token)), 0);
@@ -121,7 +124,10 @@ export function firstPractice(surface: string, rows: Review[], queue: Review[]):
   const ranked = preferred(word, familiarity(rows).known, 0);
   const reserved = new Set(rows.filter(r => r.result === null).map(r => identity(r.sentence)));
   const seen = new Set([...queue, ...rows].map(r => identity(r.sentence)));
-  const row = ranked.sentences.find(s => !seen.has(identity(s.sentence)))
-    ?? ranked.sentences.find(s => !reserved.has(identity(s.sentence))) ?? ranked.sentences[0];
+  const blanks = new Set([...queue, ...rows].map(blankKey));
+  const fresh = ranked.sentences.filter(s => !blanks.has(blankKey(s)));
+  const row = fresh.find(s => !seen.has(identity(s.sentence)))
+    ?? fresh.find(s => !reserved.has(identity(s.sentence))) ?? fresh[0];
+  if (!row) throw new Error('No unused example available.');
   return { ...row, word: word.key, revision: 1, rated_at: null, result: null };
 }

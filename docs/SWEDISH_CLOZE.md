@@ -7,30 +7,33 @@ scores or uploads unsent legacy ratings.
 
 ## Studying
 
-**Play** starts one session of 20 distinct targets. It takes unfinished prompts
-and due words first, followed by new words and then extra practice if needed.
-**Review** takes only due words. Either can be shorter when there are fewer
-eligible words. **Continue** resumes your place on the same browser and device.
+**Play** mixes 10 vocabulary cards, 5 grammar gaps including prepositions, and
+5 sentence-building cards. Unfinished prompts keep their slots. Within each
+category, due reviews come first, then new targets, then extra practice.
+Other categories fill any remaining slots. **Review** takes only due cards.
+Either can be shorter when there are fewer eligible cards.
+**Continue** resumes your place on the same browser and device, including
+an existing vocabulary session started before this update.
 Other devices can retrieve the current prompt and saved ratings from the server.
 
 The counter starts at **0 / 20** and shows how many cards you have cleared.
-**Again** puts the same sentence and blank at the back of the queue, face down.
+**Again** puts the same exercise at the back of the queue, face down.
 If you see **11 / 20** and tap **Again**, the next card still shows **11 / 20**.
 When only one card remains, it comes straight back. **I knew it** and **Known**
 each clear a slot. You can leave early and return later.
 
-The daily goal counts 20 distinct words answered correctly per Stockholm day.
-Retries, flips and skips don't count. At 20 words, **Keep playing**
+The daily goal counts 20 distinct targets answered correctly per Stockholm day.
+Retries, flips and skips don't count. At 20 cards, **Keep playing**
 starts another session. No timer stops a session.
 Missing a day leaves due dates intact and adds nothing to the next day's goal.
 
-After due and new words, **Play** fills any open slots with **Extra practice** using
-words you haven't practised today, starting with the least recently seen.
+After due and new targets, **Play** fills open slots with **Extra practice** using
+targets you haven't practised today, starting with the least recently seen.
 These cards count toward the goal. Correct answers before the due date keep the
 same mastery level and review date. **Again** keeps that example open.
 An extra card answered on or after its due date counts as a regular review.
 The planner saves the last unused sentence for a scheduled review. For personal
-words it also protects the examples needed to reach 100% and the first check
+words and patterns it also protects the examples needed to reach 100% and the first check
 180 days later.
 
 Read the Swedish sentence and English translation and think of the missing word.
@@ -41,8 +44,17 @@ device voice use conversational Swedish for *i morgon* or *imorgon* (*i morron*)
 *någon* (*nån*) and *något* (*nåt*). Displayed and saved sentences keep their spelling.
 Swipe left for **Again** or right for **I knew it**. You can also use the buttons
 or use Space to reveal and the arrow keys to rate. **Previous sentences** stays
-closed until you choose it. The library
-lists rated words and includes a separate searchable FSI reference.
+closed until you choose it.
+
+On **Build a sentence**, read the English and the cue, then try the Swedish
+from memory. **Show words** gives you shuffled tiles. Tap a tile to add it
+or tap it in your answer to take it back. Flip to compare with the example.
+An alternative word order may also be valid. Rate yourself on the construction
+in the cue. Tile choices are temporary, and the next retry starts with a clean slate.
+
+**Library → Grammar** shows the patterns you've rated, their previous sentences
+and 20 searchable reference lessons. **FSI Swedish** holds the full sentence
+index. Neither reference section starts a new session.
 
 ## Learning a word you notice
 
@@ -61,20 +73,20 @@ words enter My words after their first rating.
 
 If you recall *grannen* but need to look up *trappan*, you can still choose
 **I knew it** for *grannen*. Each word gets its own blank and score.
-See [Swedish at A1 in 20 minutes](SWEDISH_STUDY.md) for a study routine
+See [Swedish at A2 in 20 minutes](SWEDISH_STUDY.md) for a study routine
 with Rivstart A1–A2 and Form i fokus A.
 
-## Known words
+## Known words and patterns
 
 Choose **Known** after flipping to remove a target from all future rounds.
-To undo it, open **My words & sentences**, expand the word, then choose
+To undo it, open **Library → My words** or **Library → Grammar**, expand the entry and choose
 **Restore to practice**. Its original score and due date are preserved. The next
 review uses a new example. A skip stays in the history and never advances mastery.
 
 ## Scheduling
 
 The [Clozemaster intervals](https://docs.clozemaster.com/article/103-how-do-points-work)
-apply to each target word or expression across sentences. A correct answer on a
+apply to each target word, expression or pattern across sentences. A correct answer on a
 scheduled card advances one level. In this course **Again** leaves the current
 step open and keeps its mastery unchanged. Misses recorded by older versions
 retain their original reset to zero.
@@ -88,18 +100,30 @@ retain their original reset to zero.
 | 100% | 180 days, including subsequent successes |
 
 This schedule is independent of the legacy FSRS data. The review unit is the
-displayed form or phrase, such as *kommer ihåg*. Each new scheduled step uses
+displayed form or phrase, such as *kommer ihåg*, or an independent grammar or
+sentence-building pattern. Each new scheduled step uses
 a sentence the learner has never cleared for that target. Capitalization, spacing and
 punctuation do not make a sentence fresh. Some sentences can return with a
 different target. These versions never appear together in a round, and the
-planner prefers different days. Library lookups do not count as reviews.
+planner prefers different days. The same sentence with the same blank is
+retired across vocabulary and grammar. Library lookups do not count as reviews.
 
 ## Content
 
-The starter set contains 96 everyday targets and 6,146 distinct sentences.
+The course starts with A2 practice, including relative clauses, past tense,
+time prepositions and placement verbs. It also revisits foundations. A2 is
+the app's starting estimate. The FSI unit numbers group related topics and
+do not certify a CEFR level. The 32 grammar and 25 sentence-building patterns
+each start with a Swedish and English example from the FSI library where
+that prompt is unused. There are 104 direct examples and 684 original
+variations. The explanations and transformation cues are written
+for this app. See [FSI word order practice](https://s3.amazonaws.com/101languages/swedish/FSI/Swedish-Basic_Text.pdf#page=194)
+and [prepositions](https://s3.amazonaws.com/101languages/swedish/FSI/Swedish-Basic_Text.pdf#page=416).
+
+The vocabulary set contains 96 everyday targets and 6,146 distinct sentences.
 Of those, 112 have a second blank option, for 6,258 prompts. For example,
 *Jag ___ ofta min kod* asks for *glömmer*, while *Jag glömmer ___ min kod*
-asks for *ofta*. Each card has one gap. The first
+asks for *ofta*. Each vocabulary card has one gap. The first
 examples interleave 200 selected FSI sentences with original examples. Some use a
 different blank from the source. Later examples also combine compatible Swedish
 and English clause pairs. Each target has 45 to 89 sentences. When a target
@@ -113,8 +137,8 @@ from [Folkets lexikon](https://folkets-lexikon.csc.kth.se/folkets/om.en.html)
 under [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/).
 See the [dictionary credits](../public/swedish-dictionary.txt).
 
-New sessions prefer short sentences with familiar surrounding words.
-The initial estimate uses a small starter list. Known words and forms at
+New sessions prefer vocabulary examples with at most one unfamiliar neighbour.
+The initial estimate uses an A2 starter list. Known words and forms at
 50% or above count as familiar. A saved word below 50% counts as unfamiliar.
 Later steps favour slightly longer examples and allow more new vocabulary.
 This is a preference, so a difficult example can still appear when alternatives
@@ -129,7 +153,10 @@ Audio uses the app's existing speech service. No Clozemaster account is linked.
 
 ## Persistence and checks
 
-Apply `swedish_word_reviews` and then `swedish_known_and_contexts` before serving the new client.
+Apply `swedish_word_reviews`, `swedish_known_and_contexts` and
+`swedish_drill_reviews` in order before serving the client. The separate
+drill table uses a stable pattern ID so that practising *sin* in a grammar
+exercise never grades the vocabulary word *sin*.
 Supabase reserves one prompt per learner and target before display. **Again**
 reuses that open prompt without adding a grade or another history entry.
 Unfinished prompts keep their sentences after a reload or device switch.

@@ -1,10 +1,17 @@
 import { supabase } from './supabase.ts';
 import type { Review } from './cloze.ts';
 
-const table = 'swedish_word_reviews';
+const vocabulary = 'swedish_word_reviews';
+const patterns = 'swedish_drill_reviews';
+const tableFor = (row: Review) => /^(grammar|sentence):/.test(row.word) ? patterns : vocabulary;
 const fields = 'word,revision,sentence,english,answer,result,rated_at,skip_state';
 
 export async function readReviews(uid: string): Promise<Review[]> {
+  const [words, drills] = await Promise.all([readTable(uid, vocabulary), readTable(uid, patterns)]);
+  return words.concat(drills);
+}
+
+async function readTable(uid: string, table: string): Promise<Review[]> {
   const rows: Review[] = [];
   for (;;) {
     const { data, error } = await supabase.from(table).select(fields).eq('user_id', uid)
@@ -19,7 +26,7 @@ export async function readReviews(uid: string): Promise<Review[]> {
 export class ChangedReview extends Error {}
 
 async function lookup(uid: string, attempt: Review) {
-  const { data, error } = await supabase.from(table).select(fields).eq('user_id', uid)
+  const { data, error } = await supabase.from(tableFor(attempt)).select(fields).eq('user_id', uid)
     .eq('word', attempt.word).eq('revision', attempt.revision).abortSignal(AbortSignal.timeout(12000)).maybeSingle();
   if (error) throw error;
   if (!data || data.sentence !== attempt.sentence) throw new ChangedReview();
@@ -28,7 +35,7 @@ async function lookup(uid: string, attempt: Review) {
 
 export async function reserve(uid: string, attempt: Review) {
   const { word, revision, sentence, english, answer } = attempt;
-  const { error } = await supabase.from(table).insert({ user_id: uid, word, revision, sentence, english, answer })
+  const { error } = await supabase.from(tableFor(attempt)).insert({ user_id: uid, word, revision, sentence, english, answer })
     .abortSignal(AbortSignal.timeout(12000));
   if (!error) return attempt;
   if (error.code !== '23505') throw error;
@@ -40,7 +47,7 @@ export async function reserve(uid: string, attempt: Review) {
 
 export async function rateWord(uid: string, attempt: Review, rating: true | 'known'): Promise<Review> {
   const skip_state = rating === 'known' ? 'known' : null;
-  const { data, error } = await supabase.from(table).update({ result: true, skip_state }).eq('user_id', uid)
+  const { data, error } = await supabase.from(tableFor(attempt)).update({ result: true, skip_state }).eq('user_id', uid)
     .eq('word', attempt.word).eq('revision', attempt.revision).eq('sentence', attempt.sentence)
     .is('result', null).select(fields).abortSignal(AbortSignal.timeout(12000)).maybeSingle();
   if (error) throw error;
@@ -50,7 +57,7 @@ export async function rateWord(uid: string, attempt: Review, rating: true | 'kno
 }
 
 export async function restoreWord(uid: string, attempt: Review): Promise<Review> {
-  const { data, error } = await supabase.from(table).update({ skip_state: 'restored' })
+  const { data, error } = await supabase.from(tableFor(attempt)).update({ skip_state: 'restored' })
     .eq('user_id', uid).eq('word', attempt.word).eq('revision', attempt.revision)
     .eq('skip_state', 'known').select(fields).abortSignal(AbortSignal.timeout(12000)).maybeSingle();
   if (error) throw error;
