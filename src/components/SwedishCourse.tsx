@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, CircleUserRound, Layers, Play, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, CircleUserRound, Layers, Pause, Play, RotateCcw, X } from 'lucide-react';
 import type { Role } from '../lib/auth';
 import { dailyGoal, groupHistory, planRound, type Review } from '../lib/cloze';
+import { advance, newSession, remember, resume, type Session } from '../lib/clozeSession';
 import { studyDay } from '../lib/studyTime';
 import { ChangedReview, rateWord, readReviews, reserve, restoreWord } from '../lib/wordStore';
 import { stopTTS } from '../lib/tts';
@@ -11,7 +12,6 @@ import ClozeCard from './ClozeCard';
 import CourseLibrary from './CourseLibrary';
 import ThemeToggle from './ThemeToggle';
 
-type Round = { queue: Review[]; index: number; skipped: number; startCount: number };
 type View = 'home' | 'library' | 'study' | 'done' | 'account';
 const words = new Map(course.map(w => [w.key, w]));
 
@@ -23,7 +23,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
   const uid = role.userId;
   const [view, setView] = useState<View>('home');
   const [rows, setRows] = useState<Review[]>();
-  const [round, setRound] = useState<Round>();
+  const [round, setRound] = useState<Session>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [today, setToday] = useState(() => studyDay(Date.now()));
@@ -35,6 +35,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
   const completedElsewhere = current && histories.get(current.word)?.some(
     r => r.revision === current.revision && r.result !== null);
   const metGoal = plan.studiedToday >= dailyGoal;
+  const retries = round && round.index >= round.size ? round.queue.length - round.index : 0;
 
   const refresh = useCallback(async () => {
     if (lock.current) return;
@@ -94,11 +95,18 @@ export default function SwedishCourse({ role }: { role: Role }) {
   function start(reviewOnly: boolean) {
     if (!rows) return;
     const { round: queue, studiedToday } = planRound(course, rows, studyDay(Date.now()), reviewOnly);
-    if (!queue.length) return;
+    // Continue the active Play session, or a paused Review if that is the
+    // only open session. Explicit Review never introduces unrelated words.
+    const session = resume(uid, reviewOnly, words, rows)
+      ?? (!reviewOnly ? resume(uid, true, words, rows) : undefined)
+      ?? newSession(queue, studiedToday, reviewOnly);
+    if (!session.queue.length) return;
     void save(async () => {
-      queue[0] = await reserve(uid, queue[0]);
-      setRows(withReview(rows, queue[0]));
-      setRound({ queue, index: 0, skipped: 0, startCount: studiedToday });
+      const current = await reserve(uid, session.queue[session.index]);
+      session.queue[session.index] = current;
+      remember(uid, session);
+      setRows(withReview(rows, current));
+      setRound(session);
       setView('study');
     });
   }
@@ -119,8 +127,8 @@ export default function SwedishCourse({ role }: { role: Role }) {
       const updated = withReview(rows, saved);
       setRows(updated);
       setToday(studyDay(Date.now()));
-      const next = { ...round, queue: [...round.queue], index: round.index + 1,
-        skipped: round.skipped + Number(rating === 'known') };
+      const next = advance(round, saved, words.get(current.word)!, updated);
+      remember(uid, next);
       if (!next.queue[next.index]) {
         setRound(next);
         setView('done');
@@ -139,7 +147,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
   const canPlay = !busy && !error && !!rows && plan.round.length > 0;
   const pending = rows?.some(row => row.result === null);
   const past = current ? (histories.get(current.word) ?? []).filter(r => r.result !== null && r.revision < current.revision) : [];
-  return <main className="sc-app" key={view === 'study' ? current?.word : view}>
+  return <main className="sc-app" key={view === 'study' ? current?.word + '/' + current?.revision : view}>
     <div className="sc-shell">
       {view !== 'study' && view !== 'library' && <header className="sc-bar">
         <div className="sc-brand"><span className="sc-flag" aria-hidden="true"/>Svenska</div>
@@ -154,7 +162,8 @@ export default function SwedishCourse({ role }: { role: Role }) {
         <div className="sc-intro">
           <span className="sc-label">Swedish from English</span>
           <h1>Swedish in context</h1>
-          <p>{metGoal ? 'Daily goal reached. Play more whenever you like.' : plan.studiedToday
+          <p>{pending ? 'Continue where you left off. Missed words come back at the end.'
+            : metGoal ? 'Daily goal reached. Play more whenever you like.' : plan.studiedToday
             ? 'Each word counts once a day. Take it at your own pace.' : 'Find the missing word. Flip to hear the full sentence.'}</p>
         </div>
         <div className="sc-panel">
@@ -177,7 +186,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
             : plan.extraPractice ? 'All caught up. Extra practice counts toward today’s goal.'
             : plan.depleted > 0 ? 'Some words are waiting for fresh sentences. Your progress is saved.'
             : !plan.round.length && plan.nextDay ? 'Next review on ' + new Date(plan.nextDay).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
-            : 'Flashcards · Up to 5 words per round'}</p>
+            : '20 cards · Missed words come back at the end'}</p>
         </div>
         <button type="button" className="sc-browse" disabled={busy} onClick={() => setView('library')}>
           <BookOpen size={22}/><span><strong>My words &amp; sentences</strong><small>Past examples and the FSI Swedish course</small></span><ChevronRight size={20}/>
@@ -185,25 +194,28 @@ export default function SwedishCourse({ role }: { role: Role }) {
       </section>}
       {view === 'study' && round && current && <>
         <header className="sc-bar sc-playbar">
-          <button disabled={busy} className="sc-icon" onClick={home} aria-label="Leave round"><X size={21}/></button>
-          <span>Everyday Swedish</span>
-          <span className="sc-label">{round.index + 1} / {round.queue.length}</span>
+          <button disabled={busy} className="sc-icon" onClick={home} aria-label="Leave session"><X size={21}/></button>
+          <span>{retries ? 'Try again' : 'Everyday Swedish'}</span>
+          <span className="sc-label">{retries ? retries + ' left' : (round.index + 1) + ' / ' + round.size}</span>
         </header>
         {completedElsewhere && !busy ? <section className="sc-finish">
           <p role="status">You already reviewed this word on another device.</p>
           <button className="sc-button" onClick={home}>Back home</button>
-        </section> : <ClozeCard key={current.word} word={words.get(current.word)!} current={current}
+        </section> : <ClozeCard word={words.get(current.word)!} current={current}
           today={today} past={past} busy={busy} onRate={rate}/>}
       </>}
       {view === 'done' && round && <section className="sc-finish">
-        <span className="sc-stamp"><Check size={30}/></span>
-        <h1>{metGoal && round.startCount < dailyGoal ? 'Daily goal reached!' : 'Round complete'}</h1>
-        <p>{plan.studiedToday} / {dailyGoal} words today. {plan.extraPractice
+        <span className="sc-stamp">{round.exhausted ? <Pause size={30}/> : <Check size={30}/>}</span>
+        <h1>{round.exhausted ? 'Waiting for fresh examples' :
+          metGoal && round.startCount < dailyGoal ? 'Daily goal reached!' : 'Session complete'}</h1>
+        <p>{plan.studiedToday} / {dailyGoal} words today. {round.exhausted
+          ? 'A missed word needs another sentence. It stays due.'
+          : plan.extraPractice
           ? 'Reviews complete. You can practise more with fresh sentences.'
           : round.skipped > 0
           ? 'You can restore known words in My words.'
           : metGoal ? 'Take a break or keep going.' : 'Every new review gives you a different sentence for that word.'}</p>
-        {plan.round.length > 0 && <button className="sc-button" disabled={!canPlay} onClick={() => start(false)}>{metGoal ? 'Keep playing' : plan.extraPractice ? 'Extra practice' : 'Next round'}<ArrowRight size={18}/></button>}
+        {plan.round.length > 0 && <button className="sc-button" disabled={!canPlay} onClick={() => start(false)}>Keep playing<ArrowRight size={18}/></button>}
         <button className="sc-button sc-outline" disabled={busy} onClick={home}><ArrowLeft size={18}/>Back home</button>
       </section>}
       {view === 'library' && <CourseLibrary rows={rows ?? []} onClose={home} onRestore={restore} busy={busy} />}

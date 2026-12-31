@@ -19,7 +19,7 @@ export type Review = Sentence & {
 };
 
 export const intervals = [0, 1, 10, 30, 180] as const;
-export const roundSize = 5;
+export const roundSize = 20;
 export const dailyGoal = 20;
 
 /** Match punctuation, spacing and case edits to the same sentence. */
@@ -71,7 +71,7 @@ export function groupHistory(rows: Review[]) {
   return groups;
 }
 
-export function planRound(words: Word[], rows: Review[], day: string, reviewOnly = false) {
+export function planRound(words: Word[], rows: Review[], day: string, reviewOnly = false, excluded: string[] = []) {
   const groups = groupHistory(rows);
   const studied = new Set<string>();
   const shownToday = new Set<string>();
@@ -129,29 +129,24 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
   const pending = paused.filter(r => !reviewOnly || pausedReviews.has(r.word));
   const extraPractice = !reviewOnly && !ready.length && !fresh.length &&
     !paused.some(r => r.revision === 1 || pausedReviews.has(r.word)) && !!(optional.length || pending.length);
-  if (extraPractice) optional.sort((a, b) => a.last.localeCompare(b.last) || a.due.localeCompare(b.due));
+  optional.sort((a, b) => a.last.localeCompare(b.last) || a.due.localeCompare(b.due));
   const round: Review[] = [];
-  const inRound = new Set<string>();
-  const projected = new Set(studied);
-  const filled = () => round.length >= roundSize || (studied.size < dailyGoal && projected.size >= dailyGoal);
+  const inRound = new Set(excluded.map(identity));
   function include(attempt: Review) {
     const id = identity(attempt.sentence);
     if (inRound.has(id)) return;
     inRound.add(id);
-    projected.add(attempt.word);
     round.push(attempt);
   }
   for (const attempt of pending) {
-    if (filled()) break;
+    if (round.length >= roundSize) break;
     include(attempt);
   }
-  // Give new words a turn even when the last five answers were all misses.
-  const due = ready.filter(r => !studied.has(r.word.key));
-  const misses = ready.filter(r => studied.has(r.word.key));
-  const candidates = reviewOnly ? ready : extraPractice ? optional
-    : [...due, ...misses.slice(0, 2), ...fresh, ...misses.slice(2)];
+  // The daily target is a milestone, never a reason to interrupt a session.
+  // Only Play fills spare slots with new words and then optional practice.
+  const candidates = reviewOnly ? ready : [...ready, ...fresh, ...optional];
   for (const { word, used, revision } of candidates) {
-    if (filled()) break;
+    if (round.length >= roundSize) break;
     const available = (s: Sentence) => !used.has(identity(s.sentence)) && !inRound.has(identity(s.sentence));
     // A sibling blank is more useful on another day. Allow it sooner only if
     // there is no other unused sentence for this word, never twice in a round.

@@ -236,7 +236,7 @@
   border-radius: 12px;
   font-size: 1rem;
 }
-.sc-face[aria-disabled=true] { cursor: grab; }
+.sc-face[aria-disabled=true] { cursor: grab; flex: none; margin-top: auto; padding-block: 18px; }
 .sc-pair { display: block; overflow-wrap: anywhere; }
 .sc-sentence {
   display: block;
@@ -266,7 +266,7 @@
 .sc-meaning strong, .sc-meaning > div span { display: block; }
 .sc-meaning strong { color: var(--green); font-size: 1.2rem; line-height: 1.28; font-weight: 800; letter-spacing: -.025em; }
 .sc-meaning > div span { font-size: .94rem; margin-top: 2px; }
-.sc-known, .sc-meaning .sc-icon {
+.sc-known, .sc-replay {
   flex-shrink: 0;
   min-height: 44px;
   border-radius: var(--radius-sm);
@@ -284,9 +284,9 @@
   font-weight: 700;
   padding: 6px 10px;
 }
-.sc-meaning .sc-icon { color: var(--green); background: var(--wash); }
-.sc-meaning button:enabled:active { transform: translateY(2px); box-shadow: none; }
-.sc-meaning button:disabled { opacity: .6; cursor: default; }
+.sc-replay { align-self: center; margin-bottom: auto; color: var(--green); background: var(--wash); }
+:is(.sc-known, .sc-replay):enabled:active { transform: translateY(2px); box-shadow: none; }
+:is(.sc-known, .sc-replay):disabled { opacity: .6; cursor: default; }
 .sc-note { margin: 12px 0 0; font-size: .9rem; color: var(--muted); }
 .sc-past { border-top: 2px dashed var(--line); margin-top: 14px; font-size: .9rem; }
 .sc-past summary { cursor: pointer; color: var(--green); font-weight: 700; padding: 12px 0 6px; min-height: 44px; }
@@ -301,8 +301,8 @@
 }
 @media (hover: hover) {
   .sc-icon:enabled:hover, .sc-browse:enabled:hover { background: var(--wash); color: var(--green); }
-  .sc-button:enabled:hover, .sc-meaning button:enabled:hover { filter: brightness(1.06); }
-  .sc-meaning button:enabled:hover { border-color: currentColor; }
+  :is(.sc-button, .sc-known, .sc-replay):enabled:hover { filter: brightness(1.06); }
+  :is(.sc-known, .sc-replay):enabled:hover { border-color: currentColor; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .sc-face[aria-disabled=true] .sc-pair { animation: sc-reveal .24s ease-out; }
@@ -317,11 +317,6 @@
   .sc-face { padding-block: 18px; }
   .sc-translation { margin-top: 10px; }
   .sc-actions { padding-top: 18px; }
-}
-@media (max-width: 389px) {
-  .sc-meaning { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .sc-meaning > div { grid-column: 1 / -1; }
-  .sc-meaning .sc-known { justify-self: start; max-width: 100%; }
 }
 @media (max-width: 365px) {
   .sc-button { font-size: .92rem; gap: 5px; padding-inline: 5px; }

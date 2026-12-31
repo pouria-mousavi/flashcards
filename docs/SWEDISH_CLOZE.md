@@ -7,18 +7,24 @@ scores or uploads unsent legacy ratings.
 
 ## Studying
 
-**Play** resumes an unfinished prompt, then takes the oldest due words and fills
-any remaining space with new words. **Review** only uses words already studied.
-Each round has up to five different targets. A missed word can return in the next
-round. Play mixes up to two same-day retries with new material while new words remain.
-Review still offers all eligible retries in order.
+**Play** starts one session of 20 distinct targets. It takes unfinished prompts
+and due words first, followed by new words and then extra practice if needed.
+**Review** takes only due words. Either can be shorter when there are fewer
+eligible words. **Continue** resumes your place on the same browser and device.
+Other devices can retrieve the current prompt and saved ratings from the server.
+
+**Again** puts the missed word at the end of the session in a fresh sentence.
+After the first pass, the counter shows how many retries remain. Missing a
+retry puts that word at the back again. Answer it correctly or mark it **Known**
+to clear it. If there are no unused examples left, the app explains why the
+word is paused and keeps it due. You can always leave a session early.
 
 The goal is 20 distinct words per Stockholm day. Both new and reviewed words count.
 Repeat answers, flips and skips do not add extra points. At 20 words, **Keep playing**
-offers more rounds. No timer stops a round.
+starts another session. No timer stops a session.
 Missing a day leaves due dates intact and adds nothing to the next day's goal.
 
-Once you finish all due and new words, **Play** offers **Extra practice** with
+After due and new words, **Play** fills any open slots with **Extra practice** using
 words you haven't practised today, starting with the least recently seen.
 These cards count toward the goal. Correct answers before the due date keep the
 same mastery level and review date. **Again** always schedules a same-day retry.
@@ -27,7 +33,8 @@ The last unused sentence for each target is saved for its scheduled review.
 
 Read the Swedish sentence and English translation and think of the missing word.
 Tap or swipe to reveal and hear the completed Swedish sentence. The back shows
-the meaning and a short usage note. Use the speaker button to replay the sentence.
+the meaning and a usage note when one matches the current example. Use the speaker
+under the translation to replay the sentence.
 Swipe left for **Again** or right for **I knew it**. You can also use the buttons
 or use Space to reveal and the arrow keys to rate. **Previous sentences** stays
 closed until you choose it. The library
@@ -40,9 +47,9 @@ review uses a new example. A skip stays in the history and never advances master
 
 ## Scheduling
 
-The [Clozemaster defaults](https://docs.clozemaster.com/article/37-how-do-i-master-something)
+The [Clozemaster defaults](https://docs.clozemaster.com/article/103-how-do-points-work)
 apply to each target word or expression across sentences. A correct answer advances
-one level. A miss returns it to zero and makes it eligible in a later round the same day.
+one level. A miss returns it to zero and schedules a retry in the same session.
 
 | Mastery after rating | Next review from the rating date |
 | --- | --- |

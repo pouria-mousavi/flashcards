@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCheck, FlipHorizontal, Volume2 } from 'lucide-react';
 import { reviewState, splitSentence, type Review, type Word } from '../lib/cloze';
+import { sentenceNote } from '../lib/sentenceNote';
 import { playTTS, stopTTS } from '../lib/tts';
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
 export default function ClozeCard({ word, current, today, past, busy, onRate }: Props) {
   const [back, setBack] = useState(false);
   const [before, after] = splitSentence(current);
+  const note = back ? sentenceNote(word, current) : null;
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   const { percent, due } = reviewState(past);
   const early = due > today;
@@ -80,17 +82,21 @@ export default function ClozeCard({ word, current, today, past, busy, onRate }: 
           <span className="sc-translation">{current.english}</span>
         </span>
       </button>
-      {!back && <span id="flip-hint" className="sc-hint"><FlipHorizontal size={17} />Tap or swipe to flip</span>}
+      {back ? (
+        // Keep the swipe area from capturing taps and drags on replay.
+        <button type="button" className="sc-icon sc-replay" aria-label="Replay the Swedish sentence"
+          disabled={busy} onPointerDown={event => event.stopPropagation()} onClick={play}>
+          <Volume2 size={22} />
+        </button>
+      ) : <span id="flip-hint" className="sc-hint"><FlipHorizontal size={17} />Tap or swipe to flip</span>}
     </div>
     {back && <div className="sc-extra">
       <div className="sc-meaning">
         <div><strong lang="sv">{current.word}</strong><span>{word.gloss}</span></div>
         <button type="button" className="sc-known" disabled={busy} onClick={() => onRate('known')}
           title="Skip this word until you restore it in My words"><CheckCheck size={16}/>Known</button>
-        <button type="button" className="sc-icon" aria-label="Replay the Swedish sentence"
-          disabled={busy} onClick={play}><Volume2 size={21}/></button>
       </div>
-      <p className="sc-note">{word.tip}</p>
+      {note && <p className="sc-note">{note}</p>}
       {past.length > 0 && <details className="sc-past">
         <summary>Previous sentences ({past.length})</summary>
         {[...past].reverse().map(item => <section key={item.revision}>

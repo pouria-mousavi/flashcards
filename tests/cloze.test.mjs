@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { course } from '../src/data/swedishCourse.ts';
 import { groupHistory, identity, planRound, reviewState, splitSentence } from '../src/lib/cloze.ts';
+import { advance, newSession } from '../src/lib/clozeSession.ts';
 
 function attempt(word, revision, result = null, rated_at = null) {
   return { ...word.sentences[revision - 1], word: word.key, revision, result, rated_at };
@@ -94,7 +95,7 @@ test('reloading a reserved prompt resumes the same attempt, even if the course o
   assert.deepEqual(rows, [pending, pendingNew, prior]);
 });
 
-test('five-word rounds prioritise overdue words, then due words, then today’s misses, then new ones', () => {
+test('Play prioritises overdue words, due words and misses before filling a 20-card session', () => {
   const [miss, fresh, due, oldest, future, older, extra] = course;
   const rows = [
     attempt(miss, 1, false, '2026-05-12T10:30:00Z'),
@@ -106,13 +107,13 @@ test('five-word rounds prioritise overdue words, then due words, then today’s 
   const words = [miss, fresh, due, oldest, future, older, extra];
   const mixed = planRound(words, rows, '2026-05-12');
   const reviews = [oldest, older, due, miss].map(w => attempt(w, 2));
-  assert.deepEqual(mixed.round, [...reviews, attempt(fresh, 1)]);
+  assert.deepEqual(mixed.round, [...reviews, attempt(fresh, 1), attempt(extra, 1)]);
   assert.equal(mixed.reviews, 4);
   assert.equal(mixed.started, 5);
   assert.equal(mixed.nextDay, '2026-05-13');
   assert.deepEqual(planRound(words, rows, '2026-05-12', true).round, reviews);
   assert.equal(planRound(course, [], '2026-05-12', true).round.length, 0);
-  assert.equal(planRound(course, [], '2026-05-12').round.length, 5);
+  assert.equal(planRound(course, [], '2026-05-12').round.length, 20);
 });
 
 test('a different blank can return another day, while case, punctuation, spacing and Unicode changes cannot repeat the same blank', () => {
@@ -153,13 +154,13 @@ test('Known and restored prompts stay out of scoring. Restoring resumes with fre
 test('daily count includes each practised target once, resets at Stockholm midnight and can exceed 20', () => {
   const day = '2026-06-02';
   const rows = course.slice(0, 20).map(w => attempt(w, 1, true, '2026-06-01T22:00:00Z'));
-  assert.equal(planRound(course, rows.slice(0, 19), day).round.length, 1);
+  assert.equal(planRound(course, rows.slice(0, 19), day).round.length, 20);
   rows[0].result = false;
   rows.push(attempt(course[0], 2, true, '2026-06-02T08:03:00Z'));
   rows.push(attempt(course[20], 1));
   const atGoal = planRound(course, rows, day);
   assert.equal(atGoal.studiedToday, 20);
-  assert.equal(atGoal.round.length, 5);
+  assert.equal(atGoal.round.length, 20);
   assert.equal(planRound(course, rows, '2026-06-03').studiedToday, 0);
   rows[21] = attempt(course[20], 1, true, '2026-06-02T21:59:59Z');
   assert.equal(planRound(course, rows, day).studiedToday, 21);
@@ -180,7 +181,7 @@ test('extra practice counts once without bringing the next promotion forward or 
   const day = '2026-03-30';
   const expected = { percent: 50, due: '2026-04-06' };
   assert.deepEqual(reviewState(rows), expected);
-  assert.deepEqual(planRound([word, fresh], rows, day).round, [attempt(fresh, 1)]);
+  assert.deepEqual(planRound([word, fresh], rows, day).round, [attempt(fresh, 1), attempt(word, 3)]);
   const early = planRound([word], rows, day);
   assert.equal(early.extraPractice, true);
   assert.equal(early.reviews, 0);
@@ -207,8 +208,40 @@ test('extra practice counts once without bringing the next promotion forward or 
 
 test('five misses leave space in Play for new words and all remain eligible in Review', () => {
   const rows = course.slice(0, 5).map(w => attempt(w, 1, false, '2026-05-02T09:00:00Z'));
-  assert.equal(planRound(course, rows, '2026-05-02').round.filter(r => r.revision === 1).length, 3);
+  assert.equal(planRound(course, rows, '2026-05-02').round.filter(r => r.revision === 1).length, 15);
   assert.equal(planRound(course, rows, '2026-05-02', true).round.filter(r => r.revision === 2).length, 5);
+});
+
+test('all 20 can be missed twice and then cleared, without double credit or reused contexts', () => {
+  const rows = [];
+  const day = '2026-06-02';
+  const queue = planRound(course, [], day).round;
+  const byKey = new Map(course.map(w => [w.key, w]));
+  let session = newSession(queue, 0, false);
+  for (let i = 0; i < 60; i++) {
+    const card = session.queue[session.index];
+    assert.equal(card.word, queue[i % 20].word);
+    const saved = { ...card, result: i >= 40, rated_at: new Date(Date.UTC(2026, 5, 2, 8, i)).toISOString() };
+    rows.push(saved);
+    session = advance(session, saved, byKey.get(card.word), rows);
+    assert.equal(session.size, 20);
+    assert.equal(session.exhausted, false);
+    assert.equal(session.index === session.queue.length, i === 59);
+  }
+  assert.equal(new Set(rows.map(r => identity(r.sentence))).size, 60);
+  assert.equal(planRound(course, rows, day).studiedToday, 20);
+  assert.equal(planRound(course, rows, day, true).round.length, 0);
+  assert.equal(planRound(course, rows, '2026-06-03', true).round.length, 20);
+});
+
+test('missing the last available sentence keeps the target due and signals a pause', () => {
+  const word = { ...course[0], sentences: course[0].sentences.slice(0, 1) };
+  const session = newSession([attempt(word, 1)], 0, true);
+  const missed = attempt(word, 1, false, '2026-08-03T22:00:00Z');
+  const next = advance(session, missed, word, [missed]);
+  assert.equal(next.exhausted, true);
+  assert.equal(next.queue.length, next.index);
+  assert.deepEqual(reviewState([missed]), { percent: 0, due: '2026-08-04' });
 });
 
 test('repeated misses exhaust a word without recycling prompts, and newly added contexts unblock it', () => {
