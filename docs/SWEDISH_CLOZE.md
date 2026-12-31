@@ -29,7 +29,9 @@ words you haven't practised today, starting with the least recently seen.
 These cards count toward the goal. Correct answers before the due date keep the
 same mastery level and review date. **Again** keeps that example open.
 An extra card answered on or after its due date counts as a regular review.
-The last unused sentence for each target is saved for its scheduled review.
+The planner saves the last unused sentence for a scheduled review. For personal
+words it also protects the examples needed to reach 100% and the first check
+180 days later.
 
 Read the Swedish sentence and English translation and think of the missing word.
 Tap or swipe to reveal and hear the completed Swedish sentence. The back shows
@@ -41,6 +43,28 @@ Swipe left for **Again** or right for **I knew it**. You can also use the button
 or use Space to reveal and the arrow keys to rate. **Previous sentences** stays
 closed until you choose it. The library
 lists rated words and includes a separate searchable FSI reference.
+
+## Learning a word you notice
+
+After flipping a card, tap any Swedish word in the sentence. Its meaning,
+word class, available forms and pronunciation appear below the sentence.
+Some combinations have an additional explanation, such as *väntar på*
+(wait for). A general dictionary meaning may cover several uses.
+Tap a different word to switch, or close the details to return to the card.
+
+**Learn this word** saves that exact form for a future Play session.
+The app reserves its first example using your existing account. It favours
+a different sentence from the one you tapped. You can save several words
+from one card. Saving leaves your current queue, daily score and due dates
+alone. Words already in practice stay on their existing schedule. Newly saved
+words enter My words after their first rating.
+
+If you recall *grannen* but need to look up *trappan*, you can still choose
+**I knew it** for *grannen*. Each word gets its own blank and score.
+See [Swedish at A1 in 20 minutes](SWEDISH_STUDY.md) for a study routine
+with Rivstart A1–A2 and Form i fokus A.
+
+## Known words
 
 Choose **Known** after flipping to remove a target from all future rounds.
 To undo it, open **My words & sentences**, expand the word, then choose
@@ -80,6 +104,21 @@ examples interleave 200 selected FSI sentences with original examples. Some use 
 different blank from the source. Later examples also combine compatible Swedish
 and English clause pairs. Each target has 45 to 89 sentences. When a target
 exhausts its supply it waits for new material. No generation service runs during study.
+
+The personal practice pool adds 1,360 original sentence pairs. Across the
+7,506 distinct sentences there are 1,762 tappable word forms. Every form has
+at least five distinct examples with a single occurrence available for practice.
+The [adapted dictionary](../src/data/swedishLexicon.json) includes material
+from [Folkets lexikon](https://folkets-lexikon.csc.kth.se/folkets/om.en.html)
+under [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/).
+See the [dictionary credits](../public/swedish-dictionary.txt).
+
+New sessions prefer short sentences with familiar surrounding words.
+The initial estimate uses a small starter list. Known words and forms at
+50% or above count as familiar. A saved word below 50% counts as unfamiliar.
+Later steps favour slightly longer examples and allow more new vocabulary.
+This is a preference, so a difficult example can still appear when alternatives
+are limited. Neither a saved queue nor a pending example is reordered.
 
 The library contains 1,822 distinct sentence pairs from the public-domain
 [FSI Swedish Basic Course on Clozemaster](https://www.clozemaster.com/l/swe-eng/collections/fsi-swedish-basic-course).

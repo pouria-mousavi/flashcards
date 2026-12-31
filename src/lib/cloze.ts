@@ -6,6 +6,7 @@ export type WordSeed = [string, string, string, Pair[]];
 export type Sentence = { sentence: string; english: string; answer: string };
 export type Word = {
   key: string;
+  personal?: boolean;
   gloss: string;
   tip: string;
   sentences: Sentence[];
@@ -110,17 +111,19 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
     if (early && (reviewOnly || studied.has(word.key))) continue;
     const used = new Set(history.map(r => identity(r.sentence)));
     let remaining = 0;
+    // Keep distinct prompts for all remaining steps and the first
+    // long-term review of a saved word, even if the learner plays extra.
+    const reserved = word.personal ? Math.max(1, 5 - state.percent / 25) : 1;
     for (const s of word.sentences) {
-      if (!used.has(identity(s.sentence)) && ++remaining === (early ? 2 : 1)) break;
+      if (!used.has(identity(s.sentence)) && ++remaining === (early ? reserved + 1 : 1)) break;
     }
     if (!remaining) {
       depleted++;
       continue;
     }
     const candidate = { word, used, revision: (last?.revision ?? 0) + 1, due: state.due, last: last?.rated_at ?? '' };
-    // Save at least one unused sentence for the scheduled review.
     if (early) {
-      if (remaining > 1) optional.push(candidate);
+      if (remaining > reserved) optional.push(candidate);
     } else if (last) ready.push(candidate);
     else fresh.push(candidate);
   }

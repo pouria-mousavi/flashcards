@@ -1,0 +1,18 @@
+Swedish word lookups
+
+This app’s Swedish–English lexicon is adapted from Folkets lexikon (The
+People’s Dictionary), KTH Royal Institute of Technology and contributors.
+https://folkets-lexikon.csc.kth.se/folkets/om.en.html
+
+The source is the Swedish–English XML dictionary, version 1.0.4488.
+https://folkets-lexikon.csc.kth.se/folkets/folkets_sv_en_public.xml
+
+We selected forms used in the Swedish course, reorganised the inflections,
+edited translations and grammatical labels, and added missing entries.
+
+The adapted dictionary is available under the same Creative Commons
+Attribution-ShareAlike 2.5 Generic licence (CC BY-SA 2.5).
+https://creativecommons.org/licenses/by-sa/2.5/
+https://github.com/pouria-mousavi/flashcards/blob/master/src/data/swedishLexicon.json
+
+This notice covers the dictionary. Course sentences and software are separate.

@@ -23,7 +23,9 @@ function* variations([starts, ends]: Scene) {
     for (let i = 0; i < starts.length; i++) {
       const [a, b] = starts[i];
       const [c, d] = ends[(i + offset) % ends.length];
-      yield [a + ' ' + c, b + ' ' + d];
+      // The English base verbs in the brukar scene need third-person agreement.
+      const ending = / (he|she|my sister) usually$/.test(b) ? d.replace(/^\w+/, verb => verb + 's') : d;
+      yield [a + ' ' + c, b + ' ' + ending];
     }
   }
 }

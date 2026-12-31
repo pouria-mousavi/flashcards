@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Search
 import { course } from '../data/swedishCourse';
 import { fsi } from '../data/swedishFsi';
 import { groupHistory, identity, reviewState } from '../lib/cloze';
+import { lookup } from '../lib/wordLookup';
 import type { Review } from '../lib/cloze';
 import { playTTS, stopTTS } from '../lib/tts';
 import '../library.css';
@@ -47,7 +48,7 @@ export default function CourseLibrary({ rows, onClose, onRestore, busy }: Props)
     // A reserved card may still be face down. Don't expose its answer or example here.
     const groups = groupHistory(rows.filter(row => row.result !== null && row.rated_at));
     return [...groups].map(([key, history]) => {
-      const gloss = glosses.get(key) ?? '';
+      const gloss = glosses.get(key) ?? lookup(key).meaning;
       return {
         key, gloss, known: history.at(-1)?.skip_state === 'known',
         percent: reviewState(history).percent, history: history.reverse(),
@@ -143,6 +144,11 @@ export default function CourseLibrary({ rows, onClose, onRestore, busy }: Props)
           Next <ChevronRight size={16} aria-hidden="true" />
         </button>
       </nav>}
+      <p className="sc-lib-credit">
+        <a href="./swedish-dictionary.txt" target="_blank" rel="noopener noreferrer">
+          Word definitions and forms adapted from Folkets lexikon · CC BY-SA 2.5
+        </a>
+      </p>
     </section>
   );
 }

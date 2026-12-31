@@ -6,14 +6,13 @@ import { advance, newSession, remember, resume, type Session } from '../lib/cloz
 import { studyDay } from '../lib/studyTime';
 import { ChangedReview, rateWord, readReviews, reserve, restoreWord } from '../lib/wordStore';
 import { stopTTS } from '../lib/tts';
-import { course } from '../data/swedishCourse';
+import { firstPractice, personalCourse } from '../lib/personalCourse';
 import AccountPanel from './AccountPanel';
 import ClozeCard from './ClozeCard';
 import CourseLibrary from './CourseLibrary';
 import ThemeToggle from './ThemeToggle';
 
 type View = 'home' | 'library' | 'study' | 'done' | 'account';
-const words = new Map(course.map(w => [w.key, w]));
 
 function withReview(rows: Review[], saved: Review) {
   return [...rows.filter(r => r.word !== saved.word || r.revision !== saved.revision), saved];
@@ -37,7 +36,8 @@ export default function SwedishCourse({ role }: { role: Role }) {
   const [today, setToday] = useState(() => studyDay(Date.now()));
   const lock = useRef(false);
   const generation = useRef(0);
-  const plan = useMemo(() => planRound(course, rows ?? [], today), [rows, today]);
+  const words = useMemo(() => personalCourse(rows ?? []), [rows]);
+  const plan = useMemo(() => planRound([...words.values()], rows ?? [], today), [words, rows, today]);
   const histories = useMemo(() => groupHistory(rows ?? []), [rows]);
   const current = round?.queue[round.index];
   const completedElsewhere = current && histories.get(current.word)?.some(
@@ -82,14 +82,21 @@ export default function SwedishCourse({ role }: { role: Role }) {
     setView('home');
   }
 
-  async function save(change: () => Promise<void>) {
-    if (lock.current) return;
+  async function save(change: () => Promise<void>, inlineError = false) {
+    if (lock.current) {
+      if (inlineError) throw new Error('Already saving.');
+      return;
+    }
     lock.current = true;
     generation.current++;
     setBusy(true);
     setError('');
     try { await change(); }
     catch (e) {
+      if (inlineError) {
+        if (e instanceof ChangedReview) setRows(await readReviews(uid));
+        throw e;
+      }
       if (e instanceof ChangedReview) {
         home();
         setError('This word was reviewed elsewhere. Refresh your reviews to continue.');
@@ -101,7 +108,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
 
   function start(reviewOnly: boolean) {
     if (!rows) return;
-    const { round: queue, studiedToday } = planRound(course, rows, studyDay(Date.now()), reviewOnly);
+    const { round: queue, studiedToday } = planRound([...words.values()], rows, studyDay(Date.now()), reviewOnly);
     // Continue the active Play session, or a paused Review if that is the
     // only open session. Explicit Review never introduces unrelated words.
     const session = resume(uid, reviewOnly, words, rows)
@@ -124,6 +131,23 @@ export default function SwedishCourse({ role }: { role: Role }) {
       const restored = await restoreWord(uid, attempt);
       setRows(withReview(rows, restored));
     });
+  }
+
+  function wordStatus(surface: string): 'known' | 'saved' | 'learning' | undefined {
+    const key = surface.toLowerCase();
+    const last = histories.get(key)?.at(-1);
+    if (last?.skip_state === 'known') return 'known';
+    if (round?.queue.some(row => row.word === key)) return 'learning';
+    if (last) return last.revision === 1 && last.result === null ? 'saved' : 'learning';
+  }
+
+  function learn(surface: string) {
+    return save(async () => {
+      if (!rows || !round || !current || wordStatus(surface)) throw new ChangedReview();
+      const prompt = firstPractice(surface, rows, round.queue);
+      const saved = await reserve(uid, prompt);
+      setRows(withReview(rows, saved));
+    }, true);
   }
 
   function rate(rating: boolean | 'known') {
@@ -177,7 +201,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
         <div className="sc-panel">
           <div className="sc-collection">
             <div className="sc-stamp" aria-hidden="true"><Layers size={31} strokeWidth={2}/></div>
-            <div><h2>Everyday Swedish</h2><p>{course.length} words &amp; expressions</p></div>
+            <div><h2>Everyday Swedish</h2><p>{words.size} words &amp; expressions</p></div>
           </div>
           <div className="sc-track" aria-hidden="true"><div style={{ width: Math.min(100, 100 * plan.studiedToday / dailyGoal) + '%' }}/></div>
           <div className="sc-stats"><span>{plan.studiedToday} / {dailyGoal} words today</span>
@@ -190,7 +214,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
               <RotateCcw size={18}/>Review
             </button>
           </div>
-          <p className="sc-fine">{plan.known === course.length ? 'All words marked known. Restore any of them in My words.'
+          <p className="sc-fine">{plan.known === words.size ? 'All words marked known. Restore any of them in My words.'
             : plan.extraPractice ? 'All caught up. Extra practice counts toward today’s goal.'
             : plan.depleted > 0 ? 'Some words are waiting for fresh sentences. Your progress is saved.'
             : !plan.round.length && plan.nextDay ? 'Next review on ' + new Date(plan.nextDay).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
@@ -210,7 +234,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
           <p role="status">You already reviewed this word on another device.</p>
           <button className="sc-button" onClick={home}>Back home</button>
         </section> : <ClozeCard word={words.get(current.word)!} current={current}
-          today={today} past={past} busy={busy} onRate={rate}/>}
+          today={today} past={past} busy={busy} onRate={rate} wordStatus={wordStatus} onLearn={learn}/>}
       </>}
       {view === 'done' && round && <section className="sc-finish">
         <span className="sc-stamp"><Check size={30}/></span>

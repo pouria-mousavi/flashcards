@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCheck, FlipHorizontal, Volume2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCheck, FlipHorizontal, Plus, Volume2, X } from 'lucide-react';
 import { reviewState, splitSentence, type Review, type Word } from '../lib/cloze';
 import { sentenceNote } from '../lib/sentenceNote';
 import { playTTS, stopTTS } from '../lib/tts';
+import { isWord, lookup, tokenize } from '../lib/wordLookup';
 
 interface Props {
   word: Word;
@@ -11,13 +12,72 @@ interface Props {
   past: Review[];
   busy: boolean;
   onRate: (rating: boolean | 'known') => void;
+  wordStatus?: (surface: string) => 'learning' | 'known' | 'saved' | undefined;
+  onLearn?: (surface: string) => Promise<void>;
 }
 
-export default function ClozeCard({ word, current, today, past, busy, onRate }: Props) {
+interface LookupProps extends Pick<Props, 'busy' | 'onLearn' | 'wordStatus' | 'current'> {
+  surface: string;
+  onClose: () => void;
+}
+
+function WordDetails({ surface, current, busy, wordStatus, onLearn, onClose }: LookupProps) {
+  const [save, setSave] = useState<'idle' | 'pending' | 'saved' | 'failed'>('idle');
+  const close = useRef<HTMLButtonElement>(null);
+  const entry = lookup(surface, current.sentence);
+  const status = wordStatus?.(surface) ?? (surface.toLowerCase() === current.word ? 'learning' : undefined);
+  const locked = busy || save === 'pending';
+  const message = status === 'known' ? 'Marked known. Restore it in My words.'
+    : save === 'saved' || status === 'saved' ? 'Saved for practice'
+    : status === 'learning' ? 'Already in practice' : '';
+
+  useEffect(() => { close.current?.focus(); }, []);
+
+  async function learn() {
+    if (!onLearn || locked || message || !entry.learnable) return;
+    setSave('pending');
+    try {
+      await onLearn(surface);
+      setSave('saved');
+    } catch {
+      setSave('failed');
+    }
+  }
+
+  return <section className="sc-lookup" aria-labelledby="word-heading">
+    <div className="sc-meaning">
+      <div>
+        <strong id="word-heading" lang="sv">{surface}</strong>
+        <span>{entry.kind}</span>
+      </div>
+      <button type="button" className="sc-icon sc-pronounce" aria-label={`Hear ${surface} in Swedish`}
+        onClick={() => void playTTS(surface, 'sv')}><Volume2 size={21}/></button>
+      <button type="button" className="sc-icon" ref={close} disabled={locked} aria-label="Close word details"
+        onClick={onClose}><X size={20}/></button>
+    </div>
+    <p>{entry.meaning}</p>
+    {entry.forms && <p className="sc-forms" lang="sv">{entry.forms}</p>}
+    {entry.note && <p className="sc-note">{entry.note}</p>}
+    {message ? <p className="sc-word-status" role="status">{message}</p>
+      : entry.learnable && onLearn && <button type="button" className="sc-button sc-outline sc-learn"
+        disabled={locked} onClick={learn}><Plus size={18}/>{save === 'pending' ? 'Saving…' : 'Learn this word'}</button>}
+    {save === 'failed' && !message && <p role="alert">Couldn’t save this word. Check your connection and try again.</p>}
+  </section>;
+}
+
+export default function ClozeCard({ word, current, today, past, busy, onRate, wordStatus, onLearn }: Props) {
   const [back, setBack] = useState(false);
+  const [selection, setSelection] = useState<{ id: string; surface: string }>();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const closeLookup = useCallback(() => {
+    setSelection(undefined);
+    trigger.current?.focus({ preventScroll: true });
+  }, []);
   const [before, after] = splitSentence(current);
-  const note = back ? sentenceNote(word, current) : null;
+  const detail = back && word.personal ? lookup(current.answer, current.sentence) : undefined;
+  const note = back ? detail?.note ?? sentenceNote(word, current) : null;
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
+  const dragged = useRef(false);
   const { percent, due } = reviewState(past);
   const early = due > today;
   const revealed = useRef(false);
@@ -36,6 +96,10 @@ export default function ClozeCard({ word, current, today, past, busy, onRate }: 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (busy || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (selection) {
+        if (event.key === 'Escape') closeLookup();
+        return;
+      }
       if (event.key === ' ' && !back && !(event.target instanceof HTMLElement && event.target.closest('button,summary'))) {
         event.preventDefault();
         flip();
@@ -47,24 +111,45 @@ export default function ClozeCard({ word, current, today, past, busy, onRate }: 
     };
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  }, [back, busy, onRate, flip]);
+  }, [back, busy, onRate, flip, selection, closeLookup]);
+
+  function words(text: string, part: string) {
+    return tokenize(text).map((surface, index) => {
+      if (!isWord(surface)) return surface;
+      const id = part + index;
+      const selected = selection?.id === id;
+      return <button key={id} type="button" className="sc-word" aria-pressed={selected} disabled={busy}
+        onClick={event => {
+          if (dragged.current && event.detail > 0) return;
+          if (selected) return closeLookup();
+          trigger.current = event.currentTarget;
+          setSelection({ id, surface });
+        }}>{surface}</button>;
+    });
+  }
 
   return <article className="sc-card">
     <div className="sc-swipe" onPointerDown={event => {
       if (busy || event.isPrimary === false || event.button > 0) return;
+      dragged.current = false;
+      if (selection) return;
       gesture.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
-      event.currentTarget.setPointerCapture?.(event.pointerId);
+      // Capture on the word itself so a tap produces a native button click.
+      // Its pointerup still bubbles here when a swipe starts over the text.
+      const owner = (event.target as Element).closest('.sc-word') ?? event.currentTarget;
+      owner.setPointerCapture?.(event.pointerId);
     }} onPointerCancel={() => { gesture.current = null; }}
     onPointerUp={event => {
       const start = gesture.current;
       gesture.current = null;
-      if (!start || start.id !== event.pointerId || busy) return;
+      if (!start || start.id !== event.pointerId || busy || selection) return;
       const dx = event.clientX - start.x;
       const dy = event.clientY - start.y;
+      dragged.current = Math.hypot(dx, dy) >= 10;
       if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
         if (back) onRate(dx > 0);
         else flip();
-      } else if (Math.hypot(dx, dy) < 10) flip();
+      } else if (!dragged.current) flip();
     }}>
       <div className="sc-meta">
         <span className="sc-label">{early ? 'Extra practice' : due ? 'Review' : 'New word'}</span>
@@ -73,30 +158,36 @@ export default function ClozeCard({ word, current, today, past, busy, onRate }: 
           {percent}%
         </span>
       </div>
-      <button className="sc-face" type="button" aria-describedby={back ? undefined : 'flip-hint'} aria-disabled={back}
-        onClick={flip}>
-        <span className="sc-pair" key={String(back)} aria-live="polite">
-          <span lang="sv" className="sc-sentence">{before}{back
-            ? <mark>{current.answer}</mark>
-            : <span className="sc-gap" role="img" aria-label="blank" />}{after}</span>
+      <div className="sc-face" data-back={back} aria-live="polite" onClick={back ? undefined : flip}>
+        {back ? <div className="sc-pair">
+          <span lang="sv" className="sc-sentence">{words(before, 'before')}<mark>{words(current.answer, 'answer')}</mark>{words(after, 'after')}</span>
           <span className="sc-translation">{current.english}</span>
-        </span>
-      </button>
+        </div> : <button className="sc-pair" type="button" aria-describedby="flip-hint">
+          <span lang="sv" className="sc-sentence">{before}<span className="sc-gap" role="img" aria-label="blank" />{after}</span>
+          <span className="sc-translation">{current.english}</span>
+        </button>}
+      </div>
       {back ? (
         // Keep the swipe area from capturing taps and drags on replay.
-        <button type="button" className="sc-icon sc-replay" aria-label="Replay the Swedish sentence"
-          disabled={busy} onPointerDown={event => event.stopPropagation()} onClick={play}>
-          <Volume2 size={22} />
-        </button>
+        <div className="sc-listen">
+          <button type="button" className="sc-icon sc-replay" aria-label="Replay the Swedish sentence"
+            disabled={busy} onPointerDown={event => event.stopPropagation()} onClick={play}>
+            <Volume2 size={22} />
+          </button>
+          <span className="sc-hint">Tap a word for its meaning</span>
+        </div>
       ) : <span id="flip-hint" className="sc-hint"><FlipHorizontal size={17} />Tap or swipe to flip</span>}
     </div>
     {back && <div className="sc-extra">
-      <div className="sc-meaning">
-        <div><strong lang="sv">{current.word}</strong><span>{word.gloss}</span></div>
-        <button type="button" className="sc-known" disabled={busy} onClick={() => onRate('known')}
-          title="Skip this word until you restore it in My words"><CheckCheck size={16}/>Known</button>
-      </div>
-      {note && <p className="sc-note">{note}</p>}
+      {selection ? <WordDetails key={selection.id} surface={selection.surface} current={current}
+        busy={busy} wordStatus={wordStatus} onLearn={onLearn} onClose={closeLookup}/> : <>
+        <div className="sc-meaning">
+          <div><strong lang="sv">{current.word}</strong><span>{detail?.meaning ?? word.gloss}</span></div>
+          <button type="button" className="sc-known" disabled={busy} onClick={() => onRate('known')}
+            title="Skip this word until you restore it in My words"><CheckCheck size={16}/>Known</button>
+        </div>
+        {note && <p className="sc-note">{note}</p>}
+      </>}
       {past.length > 0 && <details className="sc-past">
         <summary>Previous sentences ({past.length})</summary>
         {[...past].reverse().map(item => <section key={item.revision}>

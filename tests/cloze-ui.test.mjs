@@ -29,6 +29,7 @@ const storage = {
   },
   async reserve(uid, attempt) {
     assert.equal(uid, role.userId);
+    if (storage.failNextSave) throw new Error('test failure');
     assert.ok(!rows.some(row => row.word === attempt.word && row.revision === attempt.revision),
       'An already open prompt must not be reserved again');
     assert.ok(!rows.some(row => row.word === attempt.word && row.sentence === attempt.sentence));
@@ -122,6 +123,91 @@ function checkPrompt(row) {
 function checkCount(completed, total = 20) {
   assert.equal(host.querySelector('.sc-playbar .sc-label')?.textContent, completed + ' / ' + total);
 }
+
+test('look up two neighbours and save each without grading the original or extending the session', async () => {
+  const word = course.find(w => w.key === 'grannen');
+  const sentence = 'Jag hälsar på grannen i trappan.';
+  rows.push({ ...word.sentences.find(s => s.sentence === sentence), word: word.key, revision: 1, result: null, rated_at: null });
+  await mount();
+  await tap(button('Continue'));
+  assert.equal(host.querySelector('.sc-word'), null);
+  await tap(checkPrompt(rows[0]));
+  assert.equal(host.querySelector('.sc-sentence').textContent, sentence);
+  await tap(button('grannen'));
+  assert.ok(host.textContent.includes('Already in practice'));
+  assert.equal(button('Learn this word'), undefined);
+  await tap(button('hälsar'));
+  assert.match(host.querySelector('.sc-lookup').textContent, /say hello/);
+  assert.match(host.querySelector('.sc-forms').textContent, /hälsa · hälsar · hälsade/);
+  await tap(host.querySelector('.sc-pronounce'));
+  assert.deepEqual(clips.at(-1), ['hälsar', 'sv']);
+  await swipe(host.querySelector('.sc-face'), -100);
+  await act(async () => window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' })));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].result, null);
+  await tap(button('Learn this word'));
+  assert.equal(host.querySelector('.sc-word-status').textContent, 'Saved for practice');
+  await tap(button('trappan'));
+  assert.match(host.querySelector('.sc-lookup').textContent, /the stairs/);
+  assert.match(host.querySelector('.sc-note').textContent, /on the stairs/);
+  await tap(button('Learn this word'));
+  assert.deepEqual(rows.map(row => row.word), ['grannen', 'hälsar', 'trappan']);
+  assert.equal(rows.every(row => row.result === null), true);
+  assert.equal(new Set(rows.map(row => row.sentence)).size, 3);
+  await tap(button('hälsar'));
+  assert.equal(button('Learn this word'), undefined);
+  await act(async () => window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' })));
+  assert.equal(host.querySelector('.sc-lookup'), null);
+  assert.equal(document.activeElement, button('hälsar'));
+  checkCount(0);
+  await swipe(button('trappan'), -120);
+  checkCount(0);
+  await unmount();
+  await mount();
+  await tap(button('Continue'));
+  checkCount(0);
+  for (let i = 0; i < 20; i++) {
+    await tap(button('Flip card'));
+    if (i === 19) assert.equal(host.querySelector('.sc-sentence').textContent, sentence);
+    await tap(button('I knew it'));
+  }
+  assert.match(host.textContent, /20 \/ 20 words today/);
+  assert.equal(rows[1].result, null);
+  assert.equal(rows[2].result, null);
+  await tap(button('Keep playing'));
+  const saved = rows[1];
+  await tap(checkPrompt(saved));
+  assert.equal(host.querySelector('mark').textContent, saved.answer);
+  await tap(button('Again'));
+  checkCount(0);
+  await tap(checkPrompt(rows[2]));
+  await tap(button('I knew it'));
+  await tap(host.querySelector('[aria-label="Leave session"]'));
+  await tap(host.querySelector('.sc-browse'));
+  const entry = [...host.querySelectorAll('summary')].find(el => el.textContent.includes('trappan'));
+  assert.match(entry.textContent, /the stairs/);
+  assert.match(entry.textContent, /25%/);
+});
+
+test('a failed word save can be retried on the revealed card with no grade or duplicate', async () => {
+  await mount();
+  await tap(button('Play'));
+  await tap(button('Flip card'));
+  const token = [...host.querySelectorAll('.sc-word')].find(el => !el.closest('mark'));
+  await tap(token);
+  try {
+    storage.failNextSave = true;
+    await tap(button('Learn this word'));
+    assert.match(host.querySelector('.sc-lookup [role=alert]').textContent, /try again/);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].result, null);
+  } finally { storage.failNextSave = false; }
+  await tap(button('Learn this word'));
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].word, token.textContent.toLowerCase());
+  assert.equal(host.querySelector('.sc-lookup [role=alert]'), null);
+  checkCount(0);
+});
 
 test('Again holds 11 / 20, rotates the same cards to the back, and survives a reload', async () => {
   await mount();
