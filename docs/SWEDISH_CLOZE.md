@@ -13,28 +13,30 @@ and due words first, followed by new words and then extra practice if needed.
 eligible words. **Continue** resumes your place on the same browser and device.
 Other devices can retrieve the current prompt and saved ratings from the server.
 
-**Again** puts the missed word at the end of the session in a fresh sentence.
-After the first pass, the counter shows how many retries remain. Missing a
-retry puts that word at the back again. Answer it correctly or mark it **Known**
-to clear it. If there are no unused examples left, the app explains why the
-word is paused and keeps it due. You can always leave a session early.
+The counter starts at **0 / 20** and shows how many cards you have cleared.
+**Again** puts the same sentence and blank at the back of the queue, face down.
+If you see **11 / 20** and tap **Again**, the next card still shows **11 / 20**.
+When only one card remains, it comes straight back. **I knew it** and **Known**
+each clear a slot. You can leave early and return later.
 
-The goal is 20 distinct words per Stockholm day. Both new and reviewed words count.
-Repeat answers, flips and skips do not add extra points. At 20 words, **Keep playing**
+The daily goal counts 20 distinct words answered correctly per Stockholm day.
+Retries, flips and skips don't count. At 20 words, **Keep playing**
 starts another session. No timer stops a session.
 Missing a day leaves due dates intact and adds nothing to the next day's goal.
 
 After due and new words, **Play** fills any open slots with **Extra practice** using
 words you haven't practised today, starting with the least recently seen.
 These cards count toward the goal. Correct answers before the due date keep the
-same mastery level and review date. **Again** always schedules a same-day retry.
+same mastery level and review date. **Again** keeps that example open.
 An extra card answered on or after its due date counts as a regular review.
 The last unused sentence for each target is saved for its scheduled review.
 
 Read the Swedish sentence and English translation and think of the missing word.
 Tap or swipe to reveal and hear the completed Swedish sentence. The back shows
 the meaning and a usage note when one matches the current example. Use the speaker
-under the translation to replay the sentence.
+under the translation to replay the sentence. Both the speech service and the
+device voice use conversational Swedish for *i morgon* or *imorgon* (*i morron*),
+*någon* (*nån*) and *något* (*nåt*). Displayed and saved sentences keep their spelling.
 Swipe left for **Again** or right for **I knew it**. You can also use the buttons
 or use Space to reveal and the arrow keys to rate. **Previous sentences** stays
 closed until you choose it. The library
@@ -47,9 +49,11 @@ review uses a new example. A skip stays in the history and never advances master
 
 ## Scheduling
 
-The [Clozemaster defaults](https://docs.clozemaster.com/article/103-how-do-points-work)
-apply to each target word or expression across sentences. A correct answer advances
-one level. A miss returns it to zero and schedules a retry in the same session.
+The [Clozemaster intervals](https://docs.clozemaster.com/article/103-how-do-points-work)
+apply to each target word or expression across sentences. A correct answer on a
+scheduled card advances one level. In this course **Again** leaves the current
+step open and keeps its mastery unchanged. Misses recorded by older versions
+retain their original reset to zero.
 
 | Mastery after rating | Next review from the rating date |
 | --- | --- |
@@ -60,8 +64,8 @@ one level. A miss returns it to zero and schedules a retry in the same session.
 | 100% | 180 days, including subsequent successes |
 
 This schedule is independent of the legacy FSRS data. The review unit is the
-displayed form or phrase, such as *kommer ihåg*. Each new attempt uses a sentence
-the learner has never reviewed for that target. Capitalization, spacing and
+displayed form or phrase, such as *kommer ihåg*. Each new scheduled step uses
+a sentence the learner has never cleared for that target. Capitalization, spacing and
 punctuation do not make a sentence fresh. Some sentences can return with a
 different target. These versions never appear together in a round, and the
 planner prefers different days. Library lookups do not count as reviews.
@@ -87,9 +91,11 @@ Audio uses the app's existing speech service. No Clozemaster account is linked.
 ## Persistence and checks
 
 Apply `swedish_word_reviews` and then `swedish_known_and_contexts` before serving the new client.
-Supabase reserves one prompt per learner and target before display. An unfinished
-attempt resumes the same prompt after a reload or device switch. A server timestamp
-records a rating once. The database enforces uniqueness per learner, word and
+Supabase reserves one prompt per learner and target before display. **Again**
+reuses that open prompt without adding a grade or another history entry.
+Unfinished prompts keep their sentences after a reload or device switch.
+The browser remembers the order of the queue and the count cleared. A server
+timestamp records a rating once. The database enforces uniqueness per learner, word and
 sentence. The skip state distinguishes known and restored attempts from scored
 answers. Reservations, ratings and restoring known words require a connection.
 

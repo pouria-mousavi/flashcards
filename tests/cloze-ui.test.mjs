@@ -29,12 +29,8 @@ const storage = {
   },
   async reserve(uid, attempt) {
     assert.equal(uid, role.userId);
-    const saved = rows.find(row => row.word === attempt.word && row.revision === attempt.revision);
-    if (saved) {
-      assert.equal(saved.sentence, attempt.sentence);
-      assert.equal(saved.result, null);
-      return { ...saved };
-    }
+    assert.ok(!rows.some(row => row.word === attempt.word && row.revision === attempt.revision),
+      'An already open prompt must not be reserved again');
     assert.ok(!rows.some(row => row.word === attempt.word && row.sentence === attempt.sentence));
     rows.push({ ...attempt });
     return { ...attempt };
@@ -43,8 +39,8 @@ const storage = {
     assert.equal(uid, role.userId);
     const row = rows.find(r => r.word === attempt.word && r.revision === attempt.revision);
     assert.equal(row.result, null);
-    if (result !== 'known') assert.equal(typeof result, 'boolean');
-    row.result = result !== false;
+    assert.ok(result === true || result === 'known', 'Again must leave the reserved card open');
+    row.result = true;
     row.skip_state = result === 'known' ? 'known' : null;
     row.rated_at = new Date().toISOString();
     return { ...row };
@@ -123,16 +119,22 @@ function checkPrompt(row) {
   return face;
 }
 
-test('play 20, retry all misses without leaving, and repeat misses again with fresh, face-down cards', async () => {
+function checkCount(completed, total = 20) {
+  assert.equal(host.querySelector('.sc-playbar .sc-label')?.textContent, completed + ' / ' + total);
+}
+
+test('Again holds 11 / 20, rotates the same cards to the back, and survives a reload', async () => {
   await mount();
   assert.equal(button('Review').disabled, true);
   await tap(button('Play'));
+  let firstMiss;
+  let firstNote;
   for (let i = 0; i < 20; i++) {
     const row = rows[i];
-    assert.equal(host.querySelector('.sc-playbar .sc-label').textContent, (i + 1) + ' / 20');
+    checkCount(i > 11 ? i - 1 : i);
     assert.equal(row.result, null);
     const face = checkPrompt(row);
-    if (i === 1) {
+    if (i === 11) {
       await swipe(face, 5, 120);
       checkPrompt(row);
       await swipe(face, -130);
@@ -141,55 +143,50 @@ test('play 20, retry all misses without leaving, and repeat misses again with fr
     }
     assert.ok(host.textContent.includes(row.sentence));
     assert.equal(row.result, null, 'Revealing alone must not count as a grade');
-    if (i === 1) await swipe(face, -130);
-    else if (i === 19) await tap(button('Again'));
+    if (i === 11) {
+      firstMiss = { ...row };
+      firstNote = host.querySelector('.sc-note').textContent;
+      await swipe(face, -130);
+      checkCount(11);
+      checkPrompt(rows[12]);
+      assert.notEqual(rows[12].word, firstMiss.word);
+    } else if (i === 19) await tap(button('Again'));
     else if (i === 2) await swipe(face, 130);
     else await tap(button('I knew it'));
-    assert.equal(row.result, i !== 1 && i !== 19);
+    assert.equal(row.result, i === 11 || i === 19 ? null : true);
   }
+  assert.equal(rows.length, 20);
   assert.equal(new Set(rows.map(r => r.word)).size, 20);
-  assert.equal(host.querySelector('.sc-playbar .sc-label').textContent, '2 left');
+  checkCount(18);
   assert.equal(host.querySelector('.sc-finish'), null);
-  const previous = rows[1];
-  const retry = rows[20];
-  assert.equal(retry.word, previous.word);
-  assert.notEqual(retry.sentence, previous.sentence);
-  assert.equal(retry.revision, 2);
-  const front = checkPrompt(retry);
-  assert.ok(!host.textContent.includes(previous.english));
-  await tap(front);
-  const summary = [...host.querySelectorAll('summary')].find(s => /previous sentences/i.test(s.textContent));
-  assert.ok(summary);
-  const details = summary.closest('details');
-  assert.equal(details.open, false);
-  await tap(summary);
-  assert.equal(details.open, true);
-  assert.ok(details.textContent.includes(previous.sentence));
-  assert.ok(details.textContent.includes(previous.english));
-  assert.ok(!details.textContent.includes(retry.sentence));
+  await tap(checkPrompt(firstMiss));
+  assert.equal(host.querySelector('.sc-note').textContent, firstNote);
+  assert.equal(host.querySelector('details'), null, 'unfinished attempts must not appear in history');
+  assert.deepEqual(clips.at(-1), [firstMiss.sentence, 'sv', firstMiss.answer]);
   await tap(button('Again'));
-  assert.equal(rows.length, 22);
-  assert.equal(retry.result, false);
-  assert.equal(rows[21].word, rows[19].word);
-  assert.notEqual(rows[21].sentence, rows[19].sentence);
-  await tap(checkPrompt(rows[21]));
+  checkCount(18);
+  assert.deepEqual(rows[11], firstMiss);
+  await tap(checkPrompt(rows[19]));
   await tap(button('I knew it'));
-  assert.equal(host.querySelector('.sc-playbar .sc-label').textContent, '1 left');
+  checkCount(19);
   await unmount();
   await mount();
+  assert.match(host.textContent, /19 \/ 20 words today/);
   await tap(button('Continue'));
-  assert.equal(host.querySelector('.sc-playbar .sc-label').textContent, '1 left');
-  const third = rows[22];
-  assert.equal(third.word, previous.word);
-  assert.ok(![previous.sentence, retry.sentence].includes(third.sentence));
-  await tap(checkPrompt(third));
-  assert.equal(host.querySelector('details').open, false);
-  await tap(button('Again'));
-  assert.equal(third.result, false);
-  assert.equal(rows[23].word, third.word);
-  await tap(checkPrompt(rows[23]));
+  checkCount(19);
+  for (let i = 0; i < 2; i++) {
+    await tap(checkPrompt(firstMiss));
+    assert.equal(host.querySelector('.sc-sentence').textContent, firstMiss.sentence);
+    assert.equal(host.querySelector('.sc-note').textContent, firstNote);
+    await tap(button('Again'));
+    checkCount(19);
+    assert.deepEqual(rows[11], firstMiss);
+    assert.equal(rows.length, 20);
+  }
+  await tap(checkPrompt(firstMiss));
   await tap(button('I knew it'));
-  assert.equal(rows[23].result, true);
+  assert.equal(rows.length, 20);
+  assert.ok(rows.every(r => r.result === true));
   assert.equal(new Set(rows.map(r => r.sentence)).size, rows.length);
   assert.match(host.textContent, /Daily goal reached/);
   assert.match(host.textContent, /20 \/ 20 words today/);
@@ -212,6 +209,75 @@ test('reopening a pending prompt preserves the attempt and consumes no extra sen
   assert.notEqual(rows[1].word, first.word);
 });
 
+test('a session from the previous release counts only cleared slots and keeps its open card', async () => {
+  const [correct, missed, pending] = course;
+  const at = new Date().toISOString();
+  rows.push(
+    { ...correct.sentences[0], word: correct.key, revision: 1, rated_at: at, result: true },
+    { ...missed.sentences[0], word: missed.key, revision: 1, rated_at: at, result: false },
+    { ...pending.sentences[0], word: pending.key, revision: 1, rated_at: null, result: null },
+  );
+  const oldHistory = structuredClone(rows.slice(0, 2));
+  const queue = rows.map(({ word, revision, sentence }) => ({ word, revision, sentence }));
+  queue.push({ word: missed.key, revision: 2, sentence: missed.sentences[1].sentence });
+  localStorage.setItem('svenska:session:v1:uid:play', JSON.stringify({
+    queue, index: 2, size: 3, startCount: 0, reviewOnly: false, skipped: 0, exhausted: false,
+  }));
+  await mount();
+  await tap(button('Continue'));
+  checkCount(1, 3);
+  await tap(checkPrompt(rows[2]));
+  await tap(button('I knew it'));
+  checkCount(2, 3);
+  assert.equal(rows[3].word, missed.key);
+  assert.equal(rows[3].revision, 2);
+  await tap(checkPrompt(rows[3]));
+  await tap(button('Again'));
+  checkCount(2, 3);
+  assert.equal(rows.length, 4);
+  await tap(checkPrompt(rows[3]));
+  await tap(button('I knew it'));
+  assert.match(host.textContent, /Session complete/);
+  assert.deepEqual(rows.slice(0, 2), oldHistory);
+});
+
+test('a later-stage miss keeps the same sentence and mastery until that step is cleared', async () => {
+  const word = course[0];
+  // Place the first three successful steps far enough apart to make the next
+  // review due. Only the test store is backdated, never the system clock.
+  const past = days => new Date(Date.now() - days * 86400000).toISOString();
+  rows.push({ ...word.sentences[0], word: word.key, revision: 1, rated_at: past(90), result: true });
+  for (const [level, daysAgo] of [[25, 88], [50, 75], [75, 0]]) {
+    await mount();
+    assert.equal(button('Review').disabled, false);
+    await tap(button('Review'));
+    const active = { ...rows.at(-1) };
+    assert.equal(active.word, word.key);
+    assert.equal(active.revision, level / 25 + 1);
+    assert.equal(new Set(rows.map(r => r.sentence)).size, rows.length);
+    for (const grade of ['Again', 'I knew it']) {
+      checkCount(0, 1);
+      assert.deepEqual(rows.at(-1), active);
+      assert.equal(host.querySelector('.sc-mastery').textContent, level + '%');
+      await tap(checkPrompt(active));
+      assert.equal(host.querySelector('.sc-sentence').textContent, active.sentence);
+      assert.equal(host.querySelector('details').open, false);
+      assert.equal(host.querySelectorAll('details section').length, level / 25);
+      await tap(button(grade));
+    }
+    assert.equal(rows.at(-1).result, true);
+    assert.match(host.textContent, /Session complete/);
+    await unmount();
+    if (daysAgo) rows.at(-1).rated_at = past(daysAgo);
+  }
+  assert.equal(rows.length, 4);
+  await mount();
+  assert.equal(button('Review').disabled, true);
+  await tap(host.querySelector('.sc-browse'));
+  assert.equal(host.querySelector('.sc-lib-level').textContent, '100%');
+  assert.equal(host.querySelectorAll('.sc-lib-pair').length, 4);
+});
+
 test('the screenshot example explains the actual phrase, and a one-card Review must clear its miss', async () => {
   const word = course.find(w => w.key === 'redan');
   const example = word.sentences.find(s => s.sentence === 'Är vi redan framme?');
@@ -220,18 +286,28 @@ test('the screenshot example explains the actual phrase, and a one-card Review m
   rows.push({ ...example, word: word.key, revision: 2, rated_at: null, result: null });
   await mount();
   await tap(button('Review'));
+  checkCount(0, 1);
   await tap(button('Flip card'));
   assert.match(host.querySelector('.sc-note').textContent, /redan framme/i);
   assert.doesNotMatch(host.querySelector('.sc-note').textContent, /har redan ätit/i);
-  assert.equal(host.querySelector('details').open, false);
+  const details = host.querySelector('details');
+  assert.equal(details.open, false);
+  await tap(details.querySelector('summary'));
+  assert.equal(details.open, true);
+  assert.ok(details.textContent.includes(rows[0].sentence));
+  assert.ok(details.textContent.includes(rows[0].english));
+  assert.ok(!details.textContent.includes(example.sentence));
   assert.equal(host.querySelector('.sc-sentence').textContent, 'Är vi redan framme?');
   await tap(button('Again'));
   assert.equal(host.querySelector('.sc-finish'), null);
-  assert.equal(host.querySelector('.sc-playbar .sc-label').textContent, '1 left');
-  assert.ok(host.querySelector('.sc-gap'));
-  assert.equal(rows[2].word, 'redan');
-  assert.notEqual(rows[2].sentence, example.sentence);
+  checkCount(0, 1);
+  checkPrompt(rows[1]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].result, null);
   await tap(button('Flip card'));
+  assert.equal(host.querySelector('details').open, false);
+  assert.equal(host.querySelector('.sc-sentence').textContent, example.sentence);
+  assert.match(host.querySelector('.sc-note').textContent, /redan framme/i);
   await tap(button('Known'));
   assert.match(host.textContent, /Session complete/);
   await tap(button('Back home'));
@@ -247,7 +323,7 @@ test('leaving on card two immediately offers Continue, and a cross-device rating
   await tap(host.querySelector('[aria-label="Leave session"]'));
   await tap(button('Continue'));
   assert.equal(rows.length, 2);
-  assert.equal(host.querySelector('.sc-playbar .sc-label').textContent, '2 / 20');
+  checkCount(1);
   checkPrompt(rows[1]);
   rows[1].result = true;
   rows[1].rated_at = new Date().toISOString();
@@ -265,13 +341,18 @@ test('the library hides ungraded words and reveals history only on request', asy
   await tap(button('Play'));
   await tap(checkPrompt(rows[0]));
   await tap(button('Again'));
+  checkCount(0);
+  await tap(checkPrompt(rows[1]));
+  await tap(button('I knew it'));
   await tap(host.querySelector('[aria-label="Leave session"]'));
+  assert.match(host.textContent, /1 \/ 20 words today/);
   await tap(host.querySelector('.sc-browse'));
   assert.equal(host.querySelectorAll('details').length, 1);
   assert.equal(host.querySelector('details').open, false);
-  assert.ok(!host.textContent.includes(rows[1].sentence));
+  assert.ok(!host.textContent.includes(rows[0].sentence));
+  assert.ok(!host.textContent.includes(rows[2].sentence));
   await tap(host.querySelector('summary'));
-  assert.ok(host.querySelector('details[open]').textContent.includes(rows[0].sentence));
+  assert.ok(host.querySelector('details[open]').textContent.includes(rows[1].sentence));
   await tap(button('FSI Swedish'));
   assert.match(host.textContent, /1,822 sentences/);
   assert.equal(host.querySelectorAll('.sc-lib-pair').length, 25);
@@ -279,7 +360,8 @@ test('the library hides ungraded words and reveals history only on request', asy
   assert.match(host.textContent, /26–50/);
   await tap(button('Back'));
   await tap(button('Continue'));
-  checkPrompt(rows[1]);
+  checkCount(1);
+  checkPrompt(rows[2]);
 });
 
 test('flip by tap, swipe, button or Space plays Swedish once, and the speaker replays it', async () => {
@@ -317,6 +399,7 @@ test('Known skips a target across reloads and the library can restore it without
   await tap(checkPrompt(first));
   await tap(button('Known'));
   assert.equal(first.skip_state, 'known');
+  checkCount(1);
   checkPrompt(rows[1]);
   await unmount();
   await mount();
@@ -341,7 +424,7 @@ test('the 20-word goal is a milestone, never a lock', async () => {
       assert.match(host.textContent, /Daily goal reached/);
       await tap(button('Keep playing'));
     }
-    assert.equal(host.querySelector('.sc-playbar .sc-label').textContent, (i % 20 + 1) + ' / 20');
+    checkCount(i % 20);
     await tap(checkPrompt(rows[i]));
     await tap(button('I knew it'));
   }
@@ -371,11 +454,25 @@ test('a quiet day offers extra practice under Play without opening Review', asyn
   assert.equal(button('Review').disabled, true);
   assert.match(host.textContent, /1 \/ 20 words today/);
   await tap(button('Continue'));
+  const missed = { ...rows.at(-1) };
   await tap(button('Flip card'));
   await tap(button('Again'));
+  checkCount(1);
   await tap(host.querySelector('[aria-label="Leave session"]'));
-  assert.equal(button('Review').disabled, false);
-  await tap(button('Review'));
-  assert.equal(host.querySelector('.sc-meta .sc-label').textContent, 'Review');
-  assert.equal(host.querySelector('.sc-mastery').textContent, '0%');
+  assert.equal(button('Review').disabled, true);
+  assert.match(host.textContent, /1 \/ 20 words today/);
+  await tap(button('Continue'));
+  for (let i = 1; i < 19; i++) {
+    checkCount(i);
+    await tap(button('Flip card'));
+    await tap(button('I knew it'));
+  }
+  checkCount(19);
+  assert.equal(host.querySelector('.sc-meta .sc-label').textContent, 'Extra practice');
+  assert.equal(host.querySelector('.sc-mastery').textContent, '50%');
+  await tap(button('Flip card'));
+  assert.equal(host.querySelector('.sc-sentence').textContent, missed.sentence);
+  await tap(button('I knew it'));
+  await tap(button('Back home'));
+  assert.equal(button('Review').disabled, true);
 });

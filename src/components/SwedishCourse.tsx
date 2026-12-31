@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, CircleUserRound, Layers, Pause, Play, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, CircleUserRound, Layers, Play, RotateCcw, X } from 'lucide-react';
 import type { Role } from '../lib/auth';
 import { dailyGoal, groupHistory, planRound, type Review } from '../lib/cloze';
 import { advance, newSession, remember, resume, type Session } from '../lib/clozeSession';
@@ -19,6 +19,14 @@ function withReview(rows: Review[], saved: Review) {
   return [...rows.filter(r => r.word !== saved.word || r.revision !== saved.revision), saved];
 }
 
+// Returning to a missed word must not insert a duplicate or consume a revision.
+async function openPrompt(uid: string, rows: Review[], prompt: Review) {
+  const existing = rows.find(row => row.word === prompt.word && row.revision === prompt.revision);
+  if (!existing) return reserve(uid, prompt);
+  if (existing.sentence !== prompt.sentence || existing.result !== null) throw new ChangedReview();
+  return existing;
+}
+
 export default function SwedishCourse({ role }: { role: Role }) {
   const uid = role.userId;
   const [view, setView] = useState<View>('home');
@@ -35,7 +43,6 @@ export default function SwedishCourse({ role }: { role: Role }) {
   const completedElsewhere = current && histories.get(current.word)?.some(
     r => r.revision === current.revision && r.result !== null);
   const metGoal = plan.studiedToday >= dailyGoal;
-  const retries = round && round.index >= round.size ? round.queue.length - round.index : 0;
 
   const refresh = useCallback(async () => {
     if (lock.current) return;
@@ -102,7 +109,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
       ?? newSession(queue, studiedToday, reviewOnly);
     if (!session.queue.length) return;
     void save(async () => {
-      const current = await reserve(uid, session.queue[session.index]);
+      const current = await openPrompt(uid, rows, session.queue[session.index]);
       session.queue[session.index] = current;
       remember(uid, session);
       setRows(withReview(rows, current));
@@ -123,11 +130,12 @@ export default function SwedishCourse({ role }: { role: Role }) {
     if (!current || !round || !rows || completedElsewhere) return;
     void save(async () => {
       stopTTS();
-      const saved = await rateWord(uid, current, rating);
-      const updated = withReview(rows, saved);
-      setRows(updated);
+      // Again is an unfinished step. Only a correct answer or an explicit
+      // skip closes the reservation and lets a future review change sentences.
+      const updated = rating === false ? rows : withReview(rows, await rateWord(uid, current, rating));
+      if (updated !== rows) setRows(updated);
       setToday(studyDay(Date.now()));
-      const next = advance(round, saved, words.get(current.word)!, updated);
+      const next = advance(round, rating);
       remember(uid, next);
       if (!next.queue[next.index]) {
         setRound(next);
@@ -136,7 +144,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
       }
       // An interrupted save of the NEXT prompt must never put the last rated card back.
       try {
-        const prompt = await reserve(uid, next.queue[next.index]);
+        const prompt = await openPrompt(uid, updated, next.queue[next.index]);
         next.queue[next.index] = prompt;
         setRows(withReview(updated, prompt));
         setRound(next);
@@ -147,7 +155,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
   const canPlay = !busy && !error && !!rows && plan.round.length > 0;
   const pending = rows?.some(row => row.result === null);
   const past = current ? (histories.get(current.word) ?? []).filter(r => r.result !== null && r.revision < current.revision) : [];
-  return <main className="sc-app" key={view === 'study' ? current?.word + '/' + current?.revision : view}>
+  return <main className="sc-app" key={view === 'study' ? round?.turn : view}>
     <div className="sc-shell">
       {view !== 'study' && view !== 'library' && <header className="sc-bar">
         <div className="sc-brand"><span className="sc-flag" aria-hidden="true"/>Svenska</div>
@@ -195,8 +203,8 @@ export default function SwedishCourse({ role }: { role: Role }) {
       {view === 'study' && round && current && <>
         <header className="sc-bar sc-playbar">
           <button disabled={busy} className="sc-icon" onClick={home} aria-label="Leave session"><X size={21}/></button>
-          <span>{retries ? 'Try again' : 'Everyday Swedish'}</span>
-          <span className="sc-label">{retries ? retries + ' left' : (round.index + 1) + ' / ' + round.size}</span>
+          <span>{round.turn >= round.size ? 'Try again' : 'Everyday Swedish'}</span>
+          <span className="sc-label" role="status" aria-label={round.index + ' of ' + round.size + ' cards cleared'}>{round.index} / {round.size}</span>
         </header>
         {completedElsewhere && !busy ? <section className="sc-finish">
           <p role="status">You already reviewed this word on another device.</p>
@@ -205,16 +213,13 @@ export default function SwedishCourse({ role }: { role: Role }) {
           today={today} past={past} busy={busy} onRate={rate}/>}
       </>}
       {view === 'done' && round && <section className="sc-finish">
-        <span className="sc-stamp">{round.exhausted ? <Pause size={30}/> : <Check size={30}/>}</span>
-        <h1>{round.exhausted ? 'Waiting for fresh examples' :
-          metGoal && round.startCount < dailyGoal ? 'Daily goal reached!' : 'Session complete'}</h1>
-        <p>{plan.studiedToday} / {dailyGoal} words today. {round.exhausted
-          ? 'A missed word needs another sentence. It stays due.'
-          : plan.extraPractice
+        <span className="sc-stamp"><Check size={30}/></span>
+        <h1>{metGoal && round.startCount < dailyGoal ? 'Daily goal reached!' : 'Session complete'}</h1>
+        <p>{plan.studiedToday} / {dailyGoal} words today. {plan.extraPractice
           ? 'Reviews complete. You can practise more with fresh sentences.'
           : round.skipped > 0
           ? 'You can restore known words in My words.'
-          : metGoal ? 'Take a break or keep going.' : 'Every new review gives you a different sentence for that word.'}</p>
+          : metGoal ? 'Take a break or keep going.' : 'The next scheduled step brings a new sentence.'}</p>
         {plan.round.length > 0 && <button className="sc-button" disabled={!canPlay} onClick={() => start(false)}>Keep playing<ArrowRight size={18}/></button>}
         <button className="sc-button sc-outline" disabled={busy} onClick={home}><ArrowLeft size={18}/>Back home</button>
       </section>}

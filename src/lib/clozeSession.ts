@@ -1,33 +1,33 @@
-import { groupHistory, planRound, roundSize, type Review, type Word } from './cloze.ts';
-import { studyDay } from './studyTime.ts';
+import { groupHistory, roundSize, type Review, type Word } from './cloze.ts';
 
 export type Session = {
   queue: Review[];
+  // Only cleared slots precede index. Turn also counts reveals sent back with Again.
   index: number;
+  turn: number;
   size: number;
   startCount: number;
   reviewOnly: boolean;
   skipped: number;
-  exhausted: boolean;
 };
 
 export function newSession(queue: Review[], startCount: number, reviewOnly: boolean): Session {
-  return { queue, index: 0, size: queue.length, startCount, reviewOnly, skipped: 0, exhausted: false };
+  return { queue, index: 0, turn: 0, size: queue.length, startCount, reviewOnly, skipped: 0 };
 }
 
-// Keep the initial size fixed. A miss goes behind every outstanding card,
-// including earlier retries, and is only reserved when it reaches the front.
-export function advance(session: Session, saved: Review, word: Word, rows: Review[]) {
-  const next = { ...session, queue: [...session.queue], index: session.index + 1 };
-  if (saved.skip_state === 'known') next.skipped++;
-  if (saved.result === false) {
-    // Use the server's date, even if a phone clock is behind at midnight.
-    const day = studyDay(Date.parse(saved.rated_at!));
-    const retry = planRound([word], rows, day, true, session.queue.map(r => r.sentence)).round[0];
-    if (retry) next.queue.push(retry);
-    else next.exhausted = true;
+// Again rotates the open reservation, including its exact sentence and blank.
+// The new turn remounts the card face down even if it is the only one left.
+export function advance(session: Session, rating: boolean | 'known'): Session {
+  const queue = [...session.queue];
+  if (rating === false) {
+    const [current] = queue.splice(session.index, 1);
+    queue.push(current);
   }
-  return next;
+  return {
+    ...session, queue, turn: session.turn + 1,
+    index: session.index + Number(rating !== false),
+    skipped: session.skipped + Number(rating === 'known'),
+  };
 }
 
 function key(uid: string, reviewOnly: boolean) {
@@ -57,6 +57,8 @@ export function resume(uid: string, reviewOnly: boolean, words: Map<string, Word
       !Array.isArray(queue) || !queue[index] || !Number.isInteger(size) || size < 1 ||
       size > roundSize || size > queue.length) return;
     const history = groupHistory(rows);
+    const restored: Review[] = [];
+    let cleared = 0;
     for (let i = 0; i < queue.length; i++) {
       const { word, revision, sentence } = queue[i];
       if (!words.has(word)) return;
@@ -65,18 +67,25 @@ export function resume(uid: string, reviewOnly: boolean, words: Map<string, Word
       if (i < index) {
         const rated = entries.find(r => r.revision === revision);
         if (!rated || rated.result === null || rated.sentence !== sentence) return;
-        queue[i] = rated;
+        // Older saved sessions appended a new revision on every miss.
+        // Discard those closed misses from the counter, leaving their queued
+        // replacements and the original server history untouched.
+        if (rated.result === false) continue;
+        restored.push(rated);
+        cleared++;
       } else if (last?.result === null) {
         if (last.revision !== revision || last.sentence !== sentence) return;
-        queue[i] = last;
+        restored.push(last);
       } else {
         // A different device may have answered or skipped a queued word.
         if (last?.skip_state === 'known' || (last?.revision ?? 0) + 1 !== revision) return;
         const example = words.get(word)?.sentences.find(s => s.sentence === sentence);
         if (!example || entries.some(r => r.sentence === sentence)) return;
-        queue[i] = { ...example, word, revision, result: null, rated_at: null };
+        restored.push({ ...example, word, revision, result: null, rated_at: null });
       }
     }
-    return session;
+    if (restored.length !== size || new Set(restored.map(r => r.word)).size !== size) return;
+    const turn = Number.isSafeInteger(session.turn) && session.turn >= index ? session.turn : index;
+    return { ...session, queue: restored, index: cleared, turn };
   } catch { return; }
 }

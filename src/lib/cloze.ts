@@ -48,9 +48,8 @@ export function reviewState(history: Review[]) {
   for (const row of history) {
     if (row.result === null || !row.rated_at || row.skip_state) continue;
     const day = studyDay(Date.parse(row.rated_at));
-    // Optional early recall earns daily credit but can't push out a review.
-    // A miss still needs a same-day retry. Use the server's rating date so
-    // an interrupted card answered on its due day counts as a normal review.
+    // Historical misses still reset mastery. New Again taps leave the prompt
+    // open. Only a completed review on or after its due day advances the step.
     if (row.result && day < due) continue;
     step = row.result ? Math.min(step + 1, intervals.length - 1) : 0;
     const date = new Date(day);
@@ -71,14 +70,14 @@ export function groupHistory(rows: Review[]) {
   return groups;
 }
 
-export function planRound(words: Word[], rows: Review[], day: string, reviewOnly = false, excluded: string[] = []) {
+export function planRound(words: Word[], rows: Review[], day: string, reviewOnly = false) {
   const groups = groupHistory(rows);
   const studied = new Set<string>();
   const shownToday = new Set<string>();
   for (const row of rows) {
     if (row.rated_at && studyDay(Date.parse(row.rated_at)) === day) {
       shownToday.add(identity(row.sentence));
-      if (!row.skip_state) studied.add(row.word);
+      if (row.result === true && !row.skip_state) studied.add(row.word);
     }
   }
   type Candidate = { word: Word; used: Set<string>; revision: number; due: string; last: string };
@@ -131,7 +130,7 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
     !paused.some(r => r.revision === 1 || pausedReviews.has(r.word)) && !!(optional.length || pending.length);
   optional.sort((a, b) => a.last.localeCompare(b.last) || a.due.localeCompare(b.due));
   const round: Review[] = [];
-  const inRound = new Set(excluded.map(identity));
+  const inRound = new Set<string>();
   function include(attempt: Review) {
     const id = identity(attempt.sentence);
     if (inRound.has(id)) return;

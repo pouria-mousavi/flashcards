@@ -2,9 +2,10 @@
 
 A Swedish sentence course with spoken examples and a daily goal of 20 distinct words.
 The owner's [Swedish in context](docs/SWEDISH_CLOZE.md) course uses Clozemaster's
-default review intervals. Every rated attempt retires that word and sentence pair.
-Play covers 20 cards, then brings missed words back in fresh sentences until
-you clear them. You can keep playing after the goal or skip a word with **Known**.
+default review intervals. Play starts with 20 cards. **Again** puts the same
+sentence at the back without moving the counter or changing mastery. The next
+scheduled step uses a fresh sentence. You can keep playing after the goal or
+skip a word with **Known**.
 Study requires an internet connection and the existing app account. No AI key is required.
 
 ## Previous decks for other accounts

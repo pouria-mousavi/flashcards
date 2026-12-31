@@ -1,6 +1,6 @@
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { playTTS, setTtsTier, stopTTS } from '../src/lib/tts.ts';
+import { playTTS, setTtsTier, spokenSwedish, stopTTS } from '../src/lib/tts.ts';
 
 const clips = [];
 const voices = [];
@@ -37,6 +37,37 @@ afterEach(() => {
   delete globalThis.window;
   delete globalThis.Audio;
   delete globalThis.SpeechSynthesisUtterance;
+});
+
+test('colloquial forms are limited to the requested Swedish words, including both spellings of tomorrow', () => {
+  assert.equal(spokenSwedish('Imorgon, i morgon och I morgon.'), 'I morron, i morron och I morron.');
+  assert.equal(spokenSwedish('Någon? Har någon NÅGOT eller något?'), 'Nån? Har nån NÅT eller nåt?');
+  const intact = 'God morgon! Någons vän, någonting, någonstans, någonsin, morgondagen, övermorgon.';
+  assert.equal(spokenSwedish(intact), intact);
+});
+
+test('Swedish replay, emphasis and fallback use the same spoken words, while English stays literal', async () => {
+  const text = 'Imorgon. Har någon något att äta?';
+  const expected = 'I morron. Har nån nåt att äta?';
+  const first = playTTS(text, 'sv', 'något');
+  const replay = playTTS(text, 'sv', 'något');
+  await first;
+  assert.equal(clips[0].url.href, clips[1].url.href);
+  assert.equal(clips[1].url.searchParams.get('q'), expected);
+  assert.equal(clips[1].url.searchParams.get('emph'), 'nåt');
+  clips[1].onerror();
+  assert.equal(voices[0].text, expected);
+  voices[0].onend();
+  await replay;
+  setTtsTier('browser');
+  const spoken = playTTS(text, 'sv');
+  assert.equal(voices[1].text, expected);
+  voices[1].onend();
+  await spoken;
+  const english = playTTS(text, 'en');
+  assert.equal(voices[2].text, text);
+  voices[2].onend();
+  await english;
 });
 
 test('replay interrupts a loading clip without leaking its rejected play into speech synthesis', async () => {

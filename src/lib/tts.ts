@@ -9,8 +9,7 @@ const TTS_ENDPOINT = 'https://dgqkwzuykhmcxvajumne.supabase.co/functions/v1/tts'
 
 // Bump this to bust stale cached clips (the endpoint caches audio for 24h, so
 // clips fetched before a voice change keep replaying the old engine until this
-// changes the request URL). 'v2' = Azure neural rollout; 'v3' = natural rate
-// (dropped the slowdown that was flattening sentence melody).
+// changes the request URL). Spoken variants also change the audio URL.
 const TTS_VERSION = 'v3';
 
 export type TtsLang = 'en' | 'sv';
@@ -19,6 +18,17 @@ const BROWSER_LOCALE: Record<TtsLang, string> = {
   en: 'en-US',
   sv: 'sv-SE',
 };
+
+// Use common spoken forms only in the audio request. Swedish letters are
+// word characters too, so avoid changing parts of compounds and inflections.
+export function spokenSwedish(text: string): string {
+  return text.replace(/(?<![\p{L}\p{M}\p{N}_])(?:i\s*morgon|någon|något)(?![\p{L}\p{M}\p{N}_])/giu, match => {
+    const word = match.toLowerCase();
+    const spoken = word === 'någon' ? 'nån' : word === 'något' ? 'nåt' : 'i morron';
+    if (match === match.toUpperCase()) return spoken.toUpperCase();
+    return match[0] === word[0] ? spoken : spoken[0].toUpperCase() + spoken.slice(1);
+  });
+}
 
 // One owner across both the audio element and local speech synthesis.
 let stopCurrent: (() => void) | undefined;
@@ -45,6 +55,8 @@ export function setTtsTier(tier: 'azure' | 'browser'): void {
 export function playTTS(text?: string | null, lang: TtsLang = 'en', emphasis?: string | null): Promise<void> {
   if (!text) return Promise.resolve();
   stopTTS();
+  const spoken = lang === 'sv' ? spokenSwedish(text) : text;
+  const stress = lang === 'sv' && emphasis ? spokenSwedish(emphasis) : emphasis;
 
   return new Promise<void>(resolve => {
     let audio: HTMLAudioElement | undefined;
@@ -77,7 +89,7 @@ export function playTTS(text?: string | null, lang: TtsLang = 'en', emphasis?: s
       releaseAudio();
       try {
         if (!window.speechSynthesis) return finish();
-        const utterance = new SpeechSynthesisUtterance(text);
+        const utterance = new SpeechSynthesisUtterance(spoken);
         utterance.lang = BROWSER_LOCALE[lang];
         const voice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(lang));
         if (voice) utterance.voice = voice;
@@ -92,8 +104,8 @@ export function playTTS(text?: string | null, lang: TtsLang = 'en', emphasis?: s
 
     if (ttsTier === 'browser') return speakBrowser();
     try {
-      let url = `${TTS_ENDPOINT}?lang=${lang}&v=${TTS_VERSION}&q=${encodeURIComponent(text)}`;
-      if (emphasis) url += `&emph=${encodeURIComponent(emphasis)}`;
+      let url = `${TTS_ENDPOINT}?lang=${lang}&v=${TTS_VERSION}&q=${encodeURIComponent(spoken)}`;
+      if (stress && spoken.includes(stress)) url += `&emph=${encodeURIComponent(stress)}`;
       audio = new Audio(url);
       audio.onended = audio.onpause = finish;
       audio.onerror = speakBrowser;
