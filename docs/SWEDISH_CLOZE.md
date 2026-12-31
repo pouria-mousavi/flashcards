@@ -36,7 +36,8 @@ The planner saves the last unused sentence for a scheduled review. For personal
 words and patterns it also protects the examples needed to reach 100% and the first check
 180 days later.
 
-Read the Swedish sentence and English translation and think of the missing word.
+On vocabulary and grammar cards, read the Swedish sentence and English
+translation and think of the missing word.
 Tap or swipe to reveal and hear the completed Swedish sentence. The back shows
 the meaning and a usage note when one matches the current example. Use the speaker
 under the translation to replay the sentence. Both the speech service and the
@@ -46,11 +47,17 @@ Swipe left for **Again** or right for **I knew it**. You can also use the button
 or use Space to reveal and the arrow keys to rate. **Previous sentences** stays
 closed until you choose it.
 
-On **Build a sentence**, read the English and the cue, then try the Swedish
-from memory. **Show words** gives you shuffled tiles. Tap a tile to add it
-or tap it in your answer to take it back. Flip to compare with the example.
-An alternative word order may also be valid. Rate yourself on the construction
-in the cue. Tile choices are temporary, and the next retry starts with a clean slate.
+On **Build a sentence**, read the English and the cue. Tap the shuffled
+words in order. Tap a placed word to return it. Once all the words are
+placed, **Check** grades the sentence, plays the Swedish and shows the
+explanation. The app accepts the example and reviewed variations that
+follow the cue. A cue such as “Start with Igår” requires that opening.
+Other valid Swedish orders may still be missing from the list.
+
+A correct answer counts immediately. A miss shows your attempt alongside the
+model and moves the same prompt to the back of the queue without a score
+change. **Continue** opens the next exercise. If you leave after checking,
+the session remembers the result. Unsubmitted tile arrangements are temporary.
 
 **Library → Grammar** shows the patterns you've rated, their previous sentences
 and 20 searchable reference lessons. **FSI Swedish** holds the full sentence
@@ -58,7 +65,7 @@ index. Neither reference section starts a new session.
 
 ## Learning a word you notice
 
-After flipping a card, tap any Swedish word in the sentence. Its meaning,
+After flipping a card or checking a sentence, tap any Swedish word in the example. Its meaning,
 word class, available forms and pronunciation appear below the sentence.
 Some combinations have an additional explanation, such as *väntar på*
 (wait for). A general dictionary meaning may cover several uses.

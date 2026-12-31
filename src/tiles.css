@@ -1,14 +1,17 @@
+.sc-build > .sc-meta, .sc-result .sc-meta { padding-inline: 5px; }
+.sc-builder, .sc-result {
+  text-align: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .sc-builder {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
-  min-width: 0;
-  padding: clamp(14px, 3dvh, 26px) 0;
-  overflow-wrap: anywhere;
+  gap: clamp(18px, 3.8dvh, 34px);
+  padding: clamp(20px, 5dvh, 46px) 0 4px;
 }
-.sc-builder[data-open=true] { justify-content: flex-start; }
 .sc-builder-prompt {
   width: 100%;
   padding: 0;
@@ -30,12 +33,6 @@
   font-weight: 600;
   margin-top: 8px;
   color: var(--blue);
-}
-.sc-builder .sc-show-words {
-  flex: none;
-  min-height: 44px;
-  padding: 6px 16px;
-  font-size: .94rem;
 }
 /* Keep the bank above the answer and retain each slot as the learner
    types with tiles. Wrapping a long answer won't move the next word. */
@@ -63,18 +60,18 @@
   box-shadow: 0 3px var(--edge), var(--bevel);
 }
 .sc-tile[data-used=true] {
-  background: var(--ground);
+  background: var(--line);
   border-color: var(--line);
   color: transparent;
   box-shadow: inset 0 2px var(--dot);
   cursor: default;
 }
 .sc-tile-answer {
-  min-height: 70px;
-  padding: 10px 8px 13px;
-  border: 2px dashed var(--line);
-  border-radius: 13px;
-  background: var(--ground);
+  min-height: 94px;
+  padding: 15px 9px 18px;
+  border: 2px dashed var(--edge);
+  border-radius: var(--radius);
+  background: var(--paper);
   font-size: .92rem;
   font-weight: 600;
   color: var(--muted);
@@ -90,17 +87,36 @@
   .sc-tile-bank .sc-tile:enabled:hover { background: var(--secondary); color: var(--blue); }
   .sc-tile-answer .sc-tile:enabled:hover { text-decoration: line-through; }
 }
-.sc-tile-feedback {
+.sc-tile-feedback { margin: 22px 0 8px; }
+.sc-tile-feedback strong {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 3px 6px;
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: .9rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+  gap: 7px;
+  width: fit-content;
+  margin: 0 auto 15px;
+  border-radius: var(--radius-sm);
+  padding: 7px 15px;
+  color: var(--again);
+  background: var(--retry);
+  font-size: 1.1rem;
+  font-weight: 800;
 }
-.sc-tile-feedback strong { color: var(--ink); }
-.sc-tile-feedback[data-match=true] { color: var(--green); }
+.sc-tile-feedback[data-match=true] strong { color: var(--green); background: var(--wash); }
+.sc-tile-feedback div {
+  margin: 15px 0 4px;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: .84rem;
+}
+.sc-tile-feedback span { font-size: 1.05rem; font-weight: 600; }
+.sc-result .sc-translation { margin-top: 8px; }
+.sc-result .sc-listen { margin-top: 14px; gap: 6px; }
+.sc-result .sc-sentence { font-size: clamp(1.34rem, 5.5vw, 1.88rem); }
+.sc-build .sc-extra { margin-top: 16px; }
+@media (max-height: 690px) {
+  .sc-builder { padding-top: 16px; gap: 15px; }
+  .sc-tile-feedback { margin-top: 12px; }
+  .sc-tile-feedback strong { margin-bottom: 8px; }
+  .sc-tile-feedback div { margin-top: 9px; }
+}

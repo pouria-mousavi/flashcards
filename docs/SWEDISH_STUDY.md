@@ -8,7 +8,7 @@ These are rough shares of your study time. Skip the timer. If you miss a day, st
 
 | Time | What to do |
 | --- | --- |
-| 8 min | **Play.** Recall a missing word or build a sentence. Start from memory, then tap **Show words** if you need help. Flip to listen and compare. You can pause before 20 cards. |
+| 8 min | **Play.** Recall a missing word before you flip. On a sentence exercise, put the tiles in order and tap **Check**. Listen to the example and compare. You can pause before 20 cards. |
 | 4 min | **Rivstart A1–A2.** Read or listen to a short dialogue. Pick one useful line you mostly understand. Picture who is speaking and what they want. |
 | 4 min | **FSI or Form i fokus A.** Pick one pattern that came up in Play. Try two variations from the [FSI word order exercises](https://s3.amazonaws.com/101languages/swedish/FSI/Swedish-Basic_Text.pdf#page=194) or your workbook. Check your answers. |
 | 4 min | **Close the books.** Change one detail in the line, then make a sentence about your own day. Compare it with the model. If you're unsure, take that one sentence to your teacher. Try it again from memory tomorrow. |

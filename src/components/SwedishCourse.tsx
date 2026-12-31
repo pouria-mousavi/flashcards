@@ -8,6 +8,7 @@ import { ChangedReview, rateWord, readReviews, reserve, restoreWord } from '../l
 import { stopTTS } from '../lib/tts';
 import { firstPractice } from '../lib/personalCourse';
 import { mixedCourse } from '../lib/drills';
+import type { SentenceResult } from '../lib/sentenceCheck';
 import AccountPanel from './AccountPanel';
 import ClozeCard from './ClozeCard';
 import CourseLibrary from './CourseLibrary';
@@ -32,6 +33,9 @@ export default function SwedishCourse({ role }: { role: Role }) {
   const [view, setView] = useState<View>('home');
   const [rows, setRows] = useState<Review[]>();
   const [round, setRound] = useState<Session>();
+  // Check commits the result immediately. Keep the exercise on screen
+  // for feedback until Continue opens the already scheduled next prompt.
+  const [checked, setChecked] = useState<{ result: SentenceResult; next?: Session }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [today, setToday] = useState(() => studyDay(Date.now()));
@@ -42,7 +46,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
   const histories = useMemo(() => groupHistory(rows ?? []), [rows]);
   const current = round?.queue[round.index];
   const kind = current && words.get(current.word)?.kind;
-  const completedElsewhere = current && histories.get(current.word)?.some(
+  const completedElsewhere = !checked && current && histories.get(current.word)?.some(
     r => r.revision === current.revision && r.result !== null);
   const metGoal = plan.studiedToday >= dailyGoal;
 
@@ -80,6 +84,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
   }, [refresh, view]);
 
   function home() {
+    setChecked(undefined);
     setRound(undefined);
     setView('home');
   }
@@ -152,10 +157,29 @@ export default function SwedishCourse({ role }: { role: Role }) {
     }, true);
   }
 
-  function rate(rating: boolean | 'known') {
+  async function showNext(next: Session, updated: Review[]) {
+    stopTTS();
+    if (!next.queue[next.index]) {
+      setChecked(undefined);
+      setRound(next);
+      setView('done');
+      return;
+    }
+    // An interrupted save of the NEXT prompt must never put the last rated card back.
+    try {
+      const prompt = await openPrompt(uid, updated, next.queue[next.index]);
+      next.queue[next.index] = prompt;
+      setRows(withReview(updated, prompt));
+      setChecked(undefined);
+      setRound(next);
+    } catch (e) { home(); throw e; }
+  }
+
+  function rate(rating: boolean | 'known', result?: SentenceResult) {
     if (!current || !round || !rows || completedElsewhere) return;
     void save(async () => {
-      stopTTS();
+      if (result) setChecked({ result });
+      else stopTTS();
       // Again is an unfinished step. Only a correct answer or an explicit
       // skip closes the reservation and lets a future review change sentences.
       const updated = rating === false ? rows : withReview(rows, await rateWord(uid, current, rating));
@@ -163,24 +187,28 @@ export default function SwedishCourse({ role }: { role: Role }) {
       setToday(studyDay(Date.now()));
       const next = advance(round, rating);
       remember(uid, next);
-      if (!next.queue[next.index]) {
-        setRound(next);
-        setView('done');
-        return;
-      }
-      // An interrupted save of the NEXT prompt must never put the last rated card back.
-      try {
-        const prompt = await openPrompt(uid, updated, next.queue[next.index]);
-        next.queue[next.index] = prompt;
-        setRows(withReview(updated, prompt));
-        setRound(next);
-      } catch (e) { home(); throw e; }
+      if (result) setChecked({ result, next });
+      else await showNext(next, updated);
     });
   }
 
+  function check(result: SentenceResult) {
+    if (kind === 'sentence' && !checked?.next) rate(result.match !== 'miss', result);
+  }
+
+  function continueAfterCheck() {
+    if (!checked || !rows) return;
+    const { result, next } = checked;
+    if (next) void save(() => showNext(next, rows));
+    else check(result);
+  }
+
   const canPlay = !busy && !error && !!rows && plan.round.length > 0;
-  const pending = rows?.some(row => row.result === null);
-  const past = current ? (histories.get(current.word) ?? []).filter(r => r.result !== null && r.revision < current.revision) : [];
+  const pending = rows && view === 'home' && (rows.some(row => row.result === null)
+    || resume(uid, false, words, rows) || resume(uid, true, words, rows));
+  const cleared = checked?.next?.index ?? round?.index;
+  const history = current ? histories.get(current.word) ?? [] : [];
+  const past = current ? history.filter(r => r.result !== null && r.revision < current.revision) : [];
   return <main className="sc-app" key={view === 'study' ? round?.turn : view}>
     <div className="sc-shell">
       {view !== 'study' && view !== 'library' && <header className="sc-bar">
@@ -198,7 +226,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
           <h1>Swedish in context</h1>
           <p>{pending ? 'Continue where you left off. Take it at your own pace.'
             : metGoal ? 'Daily goal reached. Play more whenever you like.' : plan.studiedToday
-            ? 'Each card counts once a day. Take it at your own pace.' : 'Fill the gap or build a sentence. Flip to hear it in Swedish.'}</p>
+            ? 'Each card counts once a day. Take it at your own pace.' : 'Fill the gap or build a sentence. Listen to the Swedish as you go.'}</p>
         </div>
         <div className="sc-panel">
           <div className="sc-collection">
@@ -231,13 +259,15 @@ export default function SwedishCourse({ role }: { role: Role }) {
           <button disabled={busy} className="sc-icon" onClick={home} aria-label="Leave session"><X size={21}/></button>
           <span>{kind === 'sentence' ? 'Build a sentence' : kind === 'grammar' ? 'Grammar'
             : round.turn >= round.size ? 'Try again' : 'Everyday Swedish'}</span>
-          <span className="sc-label" role="status" aria-label={round.index + ' of ' + round.size + ' cards cleared'}>{round.index} / {round.size}</span>
+          <span className="sc-label" role="status" aria-label={cleared + ' of ' + round.size + ' cards cleared'}>{cleared} / {round.size}</span>
         </header>
         {completedElsewhere && !busy ? <section className="sc-finish">
           <p role="status">You already reviewed this card on another device.</p>
           <button className="sc-button" onClick={home}>Back home</button>
         </section> : <ClozeCard word={words.get(current.word)!} current={current}
-          today={today} past={past} busy={busy} onRate={rate} wordStatus={wordStatus} onLearn={learn}/>}
+          today={today} past={past} busy={busy} onRate={rate} wordStatus={wordStatus} onLearn={learn}
+          checked={checked?.result} onCheck={check} onContinue={continueAfterCheck}
+          saved={!!checked?.next} graded={checked?.next && history.find(r => r.revision === current.revision && r.result === true)}/>}
       </>}
       {view === 'done' && round && <section className="sc-finish">
         <span className="sc-stamp"><Check size={30}/></span>

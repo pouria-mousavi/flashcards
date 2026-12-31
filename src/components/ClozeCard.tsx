@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCheck, FlipHorizontal, Plus, Volume2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCheck, CircleCheck, FlipHorizontal, Plus, RotateCcw, Volume2, X } from 'lucide-react';
 import { reviewState, splitSentence, type Review, type Word } from '../lib/cloze';
 import { sentenceNote } from '../lib/sentenceNote';
 import { playTTS, stopTTS } from '../lib/tts';
 import { isWord, lookup, tokenize } from '../lib/wordLookup';
 import SentenceTiles from './SentenceTiles';
+import type { SentenceResult } from '../lib/sentenceCheck';
 
 interface Props {
   word: Word;
@@ -13,6 +14,11 @@ interface Props {
   past: Review[];
   busy: boolean;
   onRate: (rating: boolean | 'known') => void;
+  checked?: SentenceResult;
+  graded?: Review;
+  saved: boolean;
+  onCheck: (result: SentenceResult) => void;
+  onContinue: () => void;
   wordStatus?: (surface: string) => 'learning' | 'known' | 'saved' | undefined;
   onLearn?: (surface: string) => Promise<void>;
 }
@@ -66,7 +72,8 @@ function WordDetails({ surface, current, busy, wordStatus, onLearn, onClose }: L
   </section>;
 }
 
-export default function ClozeCard({ word, current, today, past, busy, onRate, wordStatus, onLearn }: Props) {
+export default function ClozeCard({ word, current, today, past, busy, onRate, wordStatus, onLearn,
+  checked, graded, saved, onCheck, onContinue }: Props) {
   const [back, setBack] = useState(false);
   const [selection, setSelection] = useState<{ id: string; surface: string }>();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -78,10 +85,12 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
   const detail = back && word.personal ? lookup(current.answer, current.sentence) : undefined;
   const building = word.kind === 'sentence';
   const exercise = word.kind && word.sentences.find(s => s.sentence === current.sentence);
-  const note = !back ? null : word.kind ? exercise?.note : detail?.note ?? sentenceNote(word, current);
+  const note = word.kind ? exercise?.note : back && (detail?.note ?? sentenceNote(word, current));
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   const dragged = useRef(false);
-  const { percent, due } = reviewState(past);
+  const prior = reviewState(past);
+  const { due } = prior;
+  const { percent } = graded ? reviewState([...past, graded]) : prior;
   const early = due > today;
   const revealed = useRef(false);
   const play = useCallback(() => {
@@ -89,11 +98,11 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
   }, [current.sentence, current.answer]);
   const flip = useCallback(() => {
     // Keep playback inside the gesture. A touch may also dispatch a click.
-    if (busy || revealed.current) return;
+    if (building || busy || revealed.current) return;
     revealed.current = true;
     setBack(true);
     play();
-  }, [busy, play]);
+  }, [building, busy, play]);
   useEffect(() => () => stopTTS(), []);
 
   useEffect(() => {
@@ -103,6 +112,7 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
         if (event.key === 'Escape') closeLookup();
         return;
       }
+      if (building) return;
       if (event.key === ' ' && !back && !(event.target instanceof HTMLElement && event.target.closest('button,summary'))) {
         event.preventDefault();
         flip();
@@ -114,7 +124,7 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
     };
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  }, [back, busy, onRate, flip, selection, closeLookup]);
+  }, [back, busy, building, onRate, flip, selection, closeLookup]);
 
   function words(text: string, part: string) {
     return tokenize(text).map((surface, index) => {
@@ -131,9 +141,32 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
     });
   }
 
-  return <article className="sc-card">
-    <div className="sc-swipe" onPointerDown={event => {
-      if (busy || event.isPrimary === false || event.button > 0) return;
+  const meta = <div className="sc-meta">
+    <span className="sc-label">{early ? 'Extra practice' : due ? 'Review' : word.kind ? 'New pattern' : 'New word'}</span>
+    <span className="sc-mastery" aria-label={percent + '% mastered'}>
+      {[25, 50, 75, 100].map(level => <i key={level} data-on={level <= percent} />)}
+      {percent}%
+    </span>
+  </div>;
+
+  if (building && !checked) {
+    return <article className="sc-card sc-build">
+      {meta}
+      <SentenceTiles sentence={current.sentence} english={current.english}
+        cue={exercise?.cue ?? 'Build the Swedish sentence.'} busy={busy}
+        onCheck={result => {
+          if (busy || revealed.current) return;
+          revealed.current = true;
+          play();
+          onCheck(result);
+        }}/>
+    </article>;
+  }
+
+  const miss = checked?.match === 'miss';
+  return <article className={building ? 'sc-card sc-build' : 'sc-card'}>
+    <div className={building ? 'sc-result' : 'sc-swipe'} onPointerDown={event => {
+      if (building || busy || event.isPrimary === false || event.button > 0) return;
       dragged.current = false;
       if (selection) return;
       gesture.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
@@ -154,26 +187,26 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
         else flip();
       } else if (!dragged.current) flip();
     }}>
-      <div className="sc-meta">
-        <span className="sc-label">{early ? 'Extra practice' : due ? 'Review' : word.kind ? 'New pattern' : 'New word'}</span>
-        <span className="sc-mastery" aria-label={percent + '% mastered'}>
-          {[25, 50, 75, 100].map(level => <i key={level} data-on={level <= percent} />)}
-          {percent}%
-        </span>
-      </div>
-      <div className="sc-face" data-back={back} aria-live="polite" onClick={back ? undefined : flip}>
-        {back ? <div className="sc-pair">
+      {meta}
+      {checked && <div className="sc-tile-feedback" data-match={!miss} role="status">
+        <strong>{miss ? <><RotateCcw size={21}/>Not quite</> : <><CircleCheck size={23}/>Correct!</>}</strong>
+        {checked.match !== 'exact' && <>
+          <div>Your order</div>
+          <span lang="sv">{checked.attempt}</span>
+          <div>{miss ? 'Try this order' : 'Another way to say it'}</div>
+        </>}
+      </div>}
+      <div className="sc-face" data-back={back} aria-live="polite" onClick={back || building ? undefined : flip}>
+        {back || building ? <div className="sc-pair">
           <span lang="sv" className="sc-sentence">{words(before, 'before')}<mark>{words(current.answer, 'answer')}</mark>{words(after, 'after')}</span>
           <span className="sc-translation">{current.english}</span>
-        </div> : !building && <button className="sc-pair" type="button" aria-describedby="flip-hint">
+        </div> : <button className="sc-pair" type="button" aria-describedby="flip-hint">
           <span lang="sv" className="sc-sentence">{before}<span className="sc-gap" role="img" aria-label="blank" />{after}</span>
           <span className="sc-translation">{current.english}</span>
           {exercise?.cue && <span className="sc-builder-cue">{exercise.cue}</span>}
         </button>}
-        {building && <SentenceTiles sentence={current.sentence} english={current.english}
-          cue={exercise?.cue ?? 'Build the Swedish sentence.'} back={back} busy={busy} onFlip={flip}/>}
       </div>
-      {back ? (
+      {back || building ? (
         // Keep the swipe area from capturing taps and drags on replay.
         <div className="sc-listen">
           <button type="button" className="sc-icon sc-replay" aria-label="Replay the Swedish sentence"
@@ -182,17 +215,17 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
           </button>
           <span className="sc-hint">Tap a word for its meaning</span>
         </div>
-      ) : !building && <span id="flip-hint" className="sc-hint"><FlipHorizontal size={17} />Tap or swipe to flip</span>}
+      ) : <span id="flip-hint" className="sc-hint"><FlipHorizontal size={17} />Tap or swipe to flip</span>}
     </div>
-    {back && <div className="sc-extra">
+    {(back || building) && <div className="sc-extra">
       {selection ? <WordDetails key={selection.id} surface={selection.surface} current={current}
         busy={busy} wordStatus={wordStatus} onLearn={onLearn} onClose={closeLookup}/> : <>
         <div className="sc-meaning">
           {word.kind ? <div><strong>{word.gloss}</strong>
             <span>{exercise?.fsi ? 'FSI example' : 'Practice for ' + word.tip}</span></div>
             : <div><strong lang="sv">{current.word}</strong><span>{detail?.meaning ?? word.gloss}</span></div>}
-          <button type="button" className="sc-known" disabled={busy} onClick={() => onRate('known')}
-            title={word.kind ? 'Skip this pattern until you restore it in Grammar' : 'Skip this word until you restore it in My words'}><CheckCheck size={16}/>Known</button>
+          {!building && <button type="button" className="sc-known" disabled={busy} onClick={() => onRate('known')}
+            title={word.kind ? 'Skip this pattern until you restore it in Grammar' : 'Skip this word until you restore it in My words'}><CheckCheck size={16}/>Known</button>}
         </div>
         {note && <p className="sc-note">{note}</p>}
       </>}
@@ -204,7 +237,9 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
       </details>}
     </div>}
     <div className="sc-actions">
-      {back ? <>
+      {building ? <button type="button" className="sc-button" disabled={busy} onClick={onContinue}>
+        {saved ? 'Continue' : busy ? 'Saving…' : 'Retry save'}<ArrowRight size={19}/>
+      </button> : back ? <>
         <button className="sc-button sc-again" disabled={busy} onClick={() => onRate(false)}><ArrowLeft size={19}/>Again</button>
         <button className="sc-button" disabled={busy} onClick={() => onRate(true)}>I knew it<ArrowRight size={19}/></button>
       </> : <button className="sc-button" onClick={flip}><FlipHorizontal size={19}/>Flip card</button>}

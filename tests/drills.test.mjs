@@ -8,12 +8,38 @@ import { grammarPractice } from '../src/data/grammarPractice.ts';
 import { sentencePractice } from '../src/data/sentencePractice.ts';
 import { fsiDrills } from '../src/data/fsiDrills.ts';
 import { fsi } from '../src/data/swedishFsi.ts';
+import { sentenceOrders } from '../src/data/sentenceOrders.ts';
+import { checkSentence, sentenceWords } from '../src/lib/sentenceCheck.ts';
 
 const today = '2026-12-01';
 const words = [...mixedCourse([]).values()];
 const clear = (row, day = today) => ({ ...row, result: true, rated_at: day + 'T12:00:00Z' });
 const counts = round => ['vocabulary', 'grammar', 'sentence']
   .map(kind => round.filter(r => (drills.get(r.word)?.kind ?? 'vocabulary') === kind).length);
+
+test('all tile exercises accept the model and only authored variants with the same words', () => {
+  const builders = [...drills.values()].filter(w => w.kind === 'sentence').flatMap(w => w.sentences);
+  const lower = sentence => sentenceWords(sentence).map(w => w.toLowerCase());
+  for (const { sentence } of builders) {
+    const tiles = lower(sentence);
+    assert.ok(tiles.length >= 2);
+    assert.equal(checkSentence(sentence, tiles).match, 'exact');
+    assert.equal(checkSentence(sentence, tiles.slice(1)).match, 'miss');
+    assert.equal(checkSentence(sentence, tiles.concat(tiles[0])).match, 'miss');
+  }
+  for (const [model, alternatives] of Object.entries(sentenceOrders)) {
+    const task = builders.find(row => row.sentence === model);
+    assert.ok(task, model);
+    const start = task.cue.match(/(?:Begin|Start) with “([^”]+)”/i)?.[1];
+    for (const variant of alternatives) {
+      assert.deepEqual(lower(variant).sort(), lower(model).sort());
+      assert.equal(checkSentence(model, sentenceWords(variant)).match, 'alternative');
+      if (start) assert.ok(variant.startsWith(start), variant);
+    }
+  }
+  assert.equal(checkSentence('Igår bakade jag hemma.', ['jag', 'bakade', 'hemma', 'igår']).match, 'miss');
+  assert.equal(checkSentence('Han är här.', ['han', 'ar', 'här']).match, 'miss');
+});
 
 test('all practice examples have one exact focus, explanations, lookup and a usable cue for building', () => {
   const unique = new Set();

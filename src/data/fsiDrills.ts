@@ -136,7 +136,7 @@ export const fsiDrills: Record<string, [number, string, string, string?][]> = {
     [1527, 'tänker', '“Tänker på” tells us what’s on the speaker’s mind. Here it’s something Mum used to say.'],
   ],
   'sentence:relative-som': [
-    [341, 'som står', '“Som” stands for the girl. “Är” is the main verb after the description.', 'Join with “som”. Flickan står där. Hon är vår dotter.'],
+    [341, 'som står', '“Som står där” describes “flickan”. The verb “är” connects the girl and “vår dotter”.', 'Join with “som”. Flickan står där. Hon är vår dotter.'],
     [910, 'som ni bodde', '“Ni” is the subject of “bodde”. Keep the second “i” at the very end.', 'Join “Vi bor i samma hus” and “Ni bodde i huset” with “som”.'],
     [1422, 'som du träffade', '“Som du träffade igår” adds a detail about the cousin. The main verb “kan” follows it.', 'Begin with “Min kusin”. Add the detail about yesterday using “som”.'],
   ],
@@ -151,7 +151,7 @@ export const fsiDrills: Record<string, [number, string, string, string?][]> = {
   'sentence:present-perfect': [
     [566, 'har hittat', 'Keep “har” in the present and change “hitta” to “hittat”.', 'Use “har” to change “Erik hittar boken.”'],
     [569, 'Har du väntat', 'In a question “har” comes first. The subject “du” goes before “väntat”.', 'Ask a question beginning with “Har du”.'],
-    [1498, 'har redan gått', 'Place “redan” between “har” and “gått” to say the bus has already left.', 'Begin with “Bussen”. Include “redan”.'],
+    [1498, 'har redan gått', '“Har redan gått” is the usual order for “has already left”. In speech you may also hear “gått redan”.', 'Begin with “Bussen”. Include “redan”.'],
   ],
   'sentence:subordinate-order': [
     [1400, 'inte kör', '“Han kör inte” becomes “att han inte kör” in the reported statement.', 'Start with “Lars sade att”. Add “Han kör inte bil.”'],
@@ -163,7 +163,7 @@ export const fsiDrills: Record<string, [number, string, string, string?][]> = {
     [1077, 'innan han sade', '“Innan” joins the two actions. The second “han” comes before “sade”.', 'Start with “Han tänkte länge”. Add the second action using “innan”.'],
   ],
   'sentence:adverb-inversion': [
-    [577, 'väntar Erik länge', '“Varje morgon” is one time phrase. The order after it is verb, subject, then “länge”.', 'Start with “Varje morgon”.'],
+    [577, 'väntar Erik länge', 'The phrase “varje morgon” takes one place. The verb “väntar” follows it, before the subject “Erik”.', 'Start with “Varje morgon”.'],
   ],
   'sentence:reflexive-action': [
     [1370, 'satte sig', '“Satte sig” describes sitting down. “Mig” names the person he sat next to.', 'Start with “Han”. Describe the movement of sitting down.'],
