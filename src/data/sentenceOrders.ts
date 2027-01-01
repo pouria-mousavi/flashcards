@@ -1,4 +1,5 @@
-// Reviewed alternatives use the same tiles and preserve the English meaning.
+// Feedback only. These readings use the same tiles but differ from the
+// structure the English prompt asks the learner to practise.
 // Keep alternatives specific to each sentence. Moving a phrase can change
 // who did what, the meaning of a negative or whether a sentence is a question.
 export const sentenceOrders: Record<string, string[]> = {

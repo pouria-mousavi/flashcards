@@ -196,7 +196,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
   }
 
   function check(result: SentenceResult) {
-    if (kind === 'sentence' && !checked?.next) rate(result.match !== 'miss', result);
+    if (kind === 'sentence' && !checked?.next) rate(result.match === 'exact', result);
   }
 
   function continueAfterCheck() {

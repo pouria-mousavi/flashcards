@@ -743,11 +743,16 @@ test('tiles handle repeated words, undo, immediate grading, audio and lookup wit
   checkCount(1);
 });
 
-test('the sofa prompt gives no starting word and accepts the room first, including after a reload', async () => {
+test('the sofa prompt requeues a room-first answer without grading it and clears on a sofa-first retry', async () => {
   const row = openDrill('sentence:place-or-move');
   assert.equal(row.sentence, 'Soffan står i vardagsrummet.');
+  // A single due prompt lets the retry come straight back after Continue.
+  row.revision = 2;
+  const earlier = drills.get(row.word).sentences[1];
+  rows.unshift({ ...earlier, word: row.word, revision: 1, result: true,
+    rated_at: new Date(Date.now() - 3 * 86400000).toISOString() });
   await mount();
-  await tap(button('Continue'));
+  await tap(button('Review'));
   checkPrompt(row);
   await unmount();
   await mount();
@@ -759,11 +764,40 @@ test('the sofa prompt gives no starting word and accepts the room first, includi
   await arrange(['i', 'vardagsrummet', 'står', 'soffan']);
   assert.doesNotMatch(host.textContent, /begin with|start with|describe its position/i);
   await tap(button('Check'));
-  assert.equal(host.querySelector('.sc-tile-feedback').dataset.match, 'true');
+  assert.equal(host.querySelector('.sc-tile-feedback').dataset.match, 'false');
+  assert.match(host.querySelector('.sc-tile-feedback').textContent, /Your sentence works in Swedish/);
+  assert.doesNotMatch(host.querySelector('.sc-tile-feedback').textContent, /Not quite|Correct!/);
   assert.equal(host.querySelector('.sc-tile-feedback [lang="sv"]').textContent, 'I vardagsrummet står soffan.');
-  assert.match(host.querySelector('.sc-note').textContent, /right after the first phrase/);
+  assert.equal(host.querySelector('.sc-sentence').textContent, row.sentence);
+  assert.match(host.querySelector('.sc-note').textContent, /English starts with the sofa/);
+  assert.equal(host.querySelector('.sc-mastery').textContent, '25%');
+  assert.equal(row.result, null);
+  checkCount(0, 1);
+  await tap(button('Continue'));
+  checkPrompt(row);
+  await submitTiles(row);
   assert.equal(row.result, true);
-  checkCount(1);
+  assert.equal(host.querySelector('.sc-mastery').textContent, '50%');
+  checkCount(1, 1);
+  assert.equal(rows.length, 2);
+});
+
+test('an older open exercise uses the current place-first prompt without modifying the saved example', async () => {
+  const row = openDrill('sentence:place-first', 4);
+  assert.equal(row.sentence, 'På bordet ligger boken.');
+  row.english = 'The book is on the table.';
+  const original = { ...row };
+  await mount();
+  await tap(button('Continue'));
+  assert.equal(host.querySelector('.sc-builder-prompt').textContent, 'On the table lies the book.');
+  await arrange(['boken', 'ligger', 'på', 'bordet']);
+  await tap(button('Check'));
+  assert.equal(host.querySelector('.sc-translation').textContent, 'On the table lies the book.');
+  assert.equal(host.querySelector('.sc-tile-feedback').dataset.match, 'false');
+  assert.deepEqual(row, original);
+  checkCount(0);
+  const session = JSON.parse(localStorage.getItem('svenska:session:v1:uid:play'));
+  assert.equal(session.queue.at(-1).sentence, row.sentence);
 });
 
 test('incorrect verb placement automatically requeues, even if leaving on feedback', async () => {
@@ -788,13 +822,12 @@ test('incorrect verb placement automatically requeues, even if leaving on feedba
   assert.equal(rows[1].word, session.queue[0].word);
 });
 
-test('an accepted alternative is saved once at Check and survives closing before Continue', async () => {
+test('a matching answer is saved once at Check and survives closing before Continue', async () => {
   const row = openDrill('sentence:relative-som');
   await mount();
   await tap(button('Continue'));
-  await arrange('vår dotter är flickan som står där'.split(' '));
-  await tap(button('Check'));
-  assert.match(host.querySelector('.sc-tile-feedback').textContent, /Another way to say it/);
+  await submitTiles(row);
+  assert.match(host.querySelector('.sc-tile-feedback').textContent, /Correct!/);
   assert.equal(row.result, true);
   checkCount(1);
   await unmount();

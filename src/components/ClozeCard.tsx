@@ -85,6 +85,9 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
   const detail = back && word.personal ? lookup(current.answer, current.sentence) : undefined;
   const building = word.kind === 'sentence';
   const exercise = word.kind && word.sentences.find(s => s.sentence === current.sentence);
+  // Older reservations keep their original translation. Use the current
+  // prompt on both sides so a resumed exercise asks for the graded order.
+  const english = building && exercise ? exercise.english : current.english;
   const note = word.kind ? exercise?.note : back && (detail?.note ?? sentenceNote(word, current));
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   const dragged = useRef(false);
@@ -152,7 +155,7 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
   if (building && !checked) {
     return <article className="sc-card sc-build">
       {meta}
-      <SentenceTiles sentence={current.sentence} english={current.english} busy={busy}
+      <SentenceTiles sentence={current.sentence} english={english} busy={busy}
         onCheck={result => {
           if (busy || revealed.current) return;
           revealed.current = true;
@@ -162,7 +165,8 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
     </article>;
   }
 
-  const miss = checked?.match === 'miss';
+  const correct = checked?.match === 'exact';
+  const differentOrder = checked?.match === 'different-order';
   return <article className={building ? 'sc-card sc-build' : 'sc-card'}>
     <div className={building ? 'sc-result' : 'sc-swipe'} onPointerDown={event => {
       if (building || busy || event.isPrimary === false || event.button > 0) return;
@@ -187,18 +191,19 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
       } else if (!dragged.current) flip();
     }}>
       {meta}
-      {checked && <div className="sc-tile-feedback" data-match={!miss} role="status">
-        <strong>{miss ? <><RotateCcw size={21}/>Not quite</> : <><CircleCheck size={23}/>Correct!</>}</strong>
-        {checked.match !== 'exact' && <>
-          <div>Your order</div>
+      {checked && <div className="sc-tile-feedback" data-match={correct} data-order={differentOrder} role="status">
+        <strong>{correct ? <><CircleCheck size={23}/>Correct!</>
+          : <><RotateCcw size={21}/>{differentOrder ? 'Different word order' : 'Not quite'}</>}</strong>
+        {!correct && <>
+          <div>{differentOrder ? 'Your sentence works in Swedish' : 'Your order'}</div>
           <span lang="sv">{checked.attempt}</span>
-          <div>{miss ? 'Try this order' : 'Another way to say it'}</div>
+          <div>{differentOrder ? 'Match the structure of the English prompt' : 'Try this order'}</div>
         </>}
       </div>}
       <div className="sc-face" data-back={back} aria-live="polite" onClick={back || building ? undefined : flip}>
         {back || building ? <div className="sc-pair">
           <span lang="sv" className="sc-sentence">{words(before, 'before')}<mark>{words(current.answer, 'answer')}</mark>{words(after, 'after')}</span>
-          <span className="sc-translation">{current.english}</span>
+          <span className="sc-translation">{english}</span>
         </div> : <button className="sc-pair" type="button" aria-describedby="flip-hint">
           <span lang="sv" className="sc-sentence">{before}<span className="sc-gap" role="img" aria-label="blank" />{after}</span>
           <span className="sc-translation">{current.english}</span>
@@ -221,8 +226,7 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
         busy={busy} wordStatus={wordStatus} onLearn={onLearn} onClose={closeLookup}/> : <>
         <div className="sc-meaning">
           {word.kind ? <div><strong>{word.gloss}</strong>
-            <span>{checked?.match === 'alternative' ? 'About the example above'
-              : exercise?.fsi ? 'FSI example' : 'Practice for ' + word.tip}</span></div>
+            <span>{exercise?.fsi ? 'FSI example' : 'Practice for ' + word.tip}</span></div>
             : <div><strong lang="sv">{current.word}</strong><span>{detail?.meaning ?? word.gloss}</span></div>}
           {!building && <button type="button" className="sc-known" disabled={busy} onClick={() => onRate('known')}
             title={word.kind ? 'Skip this pattern until you restore it in Grammar' : 'Skip this word until you restore it in My words'}><CheckCheck size={16}/>Known</button>}

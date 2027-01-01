@@ -100,6 +100,7 @@
   font-weight: 800;
 }
 .sc-tile-feedback[data-match=true] strong { color: var(--green); background: var(--wash); }
+.sc-tile-feedback[data-order=true] strong { color: var(--gold); background: var(--gap); }
 .sc-tile-feedback div {
   margin: 15px 0 4px;
   color: var(--muted);

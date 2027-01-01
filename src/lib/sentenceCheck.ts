@@ -2,7 +2,7 @@ import { sentenceOrders } from '../data/sentenceOrders.ts';
 import { isWord, lookup, tokenize } from './wordLookup.ts';
 
 export type SentenceResult = {
-  match: 'exact' | 'alternative' | 'miss';
+  match: 'exact' | 'different-order' | 'miss';
   attempt: string;
 };
 
@@ -24,8 +24,9 @@ function matches(attempt: string[], sentence: string) {
 
 export function checkSentence(sentence: string, tiles: string[]): SentenceResult {
   if (matches(tiles, sentence)) return { match: 'exact', attempt: sentence };
-  // Show the accepted order with its normal capitalization and punctuation.
+  // Recognise a valid translation for feedback without awarding the exercise.
+  // The target order is paired with the English prompt in the course data.
   const alternative = sentenceOrders[sentence]?.find(option => matches(tiles, option));
-  if (alternative) return { match: 'alternative', attempt: alternative };
+  if (alternative) return { match: 'different-order', attempt: alternative };
   return { match: 'miss', attempt: tiles.join(' ') };
 }

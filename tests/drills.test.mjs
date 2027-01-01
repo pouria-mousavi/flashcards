@@ -17,7 +17,7 @@ const clear = (row, day = today) => ({ ...row, result: true, rated_at: day + 'T1
 const counts = round => ['vocabulary', 'grammar', 'sentence']
   .map(kind => round.filter(r => (drills.get(r.word)?.kind ?? 'vocabulary') === kind).length);
 
-test('all tile exercises accept the model and only authored variants with the same words', () => {
+test('only the model order earns credit, with separate feedback for other reviewed translations', () => {
   const builders = [...drills.values()].filter(w => w.kind === 'sentence').flatMap(w => w.sentences);
   const lower = sentence => sentenceWords(sentence).map(w => w.toLowerCase());
   for (const { sentence } of builders) {
@@ -33,7 +33,7 @@ test('all tile exercises accept the model and only authored variants with the sa
     const orders = new Set([lower(model).join(' ')]);
     for (const variant of alternatives) {
       assert.deepEqual(lower(variant).sort(), lower(model).sort());
-      assert.equal(checkSentence(model, sentenceWords(variant)).match, 'alternative');
+      assert.deepEqual(checkSentence(model, sentenceWords(variant)), { match: 'different-order', attempt: variant });
       const order = lower(variant).join(' ');
       assert.ok(!orders.has(order), variant);
       orders.add(order);
@@ -42,20 +42,42 @@ test('all tile exercises accept the model and only authored variants with the sa
   assert.equal(checkSentence('Han är här.', ['han', 'ar', 'här']).match, 'miss');
 });
 
-test('sentence building accepts different openings while checking verb position and meaning', () => {
+test('a different opening or phrase order is distinct from broken syntax or reversed meaning', () => {
   for (const [model, valid, invalid] of [
     ['Soffan står i vardagsrummet.', 'I vardagsrummet står soffan.', 'I vardagsrummet soffan står.'],
     ['Igår bakade jag hemma.', 'Jag bakade hemma igår.', 'Igår jag bakade hemma.'],
+    ['Vi ses vid bussen klockan åtta.', 'Vi ses klockan åtta vid bussen.', 'Vi vid bussen ses klockan åtta.'],
     ['Jag ser dig.', 'Dig ser jag.', 'Jag dig ser.'],
     ['Jag vet att du inte är hemma.', 'Att du inte är hemma vet jag.', 'Jag vet att du är inte hemma.'],
     ['Jag tvättade mig innan jag klädde mig.', 'Innan jag klädde mig tvättade jag mig.',
       'Jag klädde mig innan jag tvättade mig.'],
   ]) {
     assert.equal(checkSentence(model, sentenceWords(model)).match, 'exact');
-    assert.equal(checkSentence(model, sentenceWords(valid)).match, 'alternative', valid);
+    assert.equal(checkSentence(model, sentenceWords(valid)).match, 'different-order', valid);
     assert.equal(checkSentence(model, sentenceWords(invalid)).match, 'miss', invalid);
   }
   assert.equal(checkSentence('Bor du här?', ['du', 'bor', 'här']).match, 'miss');
+});
+
+test('English signals the target opening even when two exercises use the same tiles', () => {
+  const examples = [...drills.values()].filter(w => w.kind === 'sentence').flatMap(w => w.sentences);
+  const prompt = sentence => examples.find(s => s.sentence === sentence).english;
+  const todayFirst = 'Idag jobbar jag hemma.';
+  const subjectFirst = 'Jag jobbar hemma idag.';
+  assert.equal(prompt(todayFirst), 'Today I’m working at home.');
+  assert.equal(prompt(subjectFirst), 'I’m working at home today.');
+  for (const [target, other] of [[todayFirst, subjectFirst], [subjectFirst, todayFirst]]) {
+    assert.equal(checkSentence(target, sentenceWords(target)).match, 'exact');
+    assert.equal(checkSentence(target, sentenceWords(other)).match, 'different-order');
+  }
+  for (const [key, openings] of Object.entries({
+    'place-first': /^(In |Here|Over there|On |At |By |Under )/,
+    'time-first': /^(Today|Now|Then|Tomorrow|Tonight|On |After |At |Every |In the morning)/,
+    'past-time': /^(When |Yesterday|This morning|Last )/,
+    'adverb-inversion': /^(Every |Today|Now|In |On |Tonight|After |Tomorrow)/,
+  })) {
+    for (const { english } of drills.get('sentence:' + key).sentences) assert.match(english, openings, english);
+  }
 });
 
 test('all examples have one exact focus, explanations and lookup, with no cues on builders', () => {

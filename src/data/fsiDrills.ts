@@ -218,6 +218,6 @@ export const fsiDrills: Record<string, [number, string, string, string?][]> = {
     [571, 'träffade hon', '“Flyttade” and “träffade” are both in the past. The whole “när” clause comes first, so “träffade” precedes “hon”.'],
   ],
   'sentence:place-or-move': [
-    [615, 'står', '“Står” comes right after the first phrase. That can be “soffan” or the whole phrase “i vardagsrummet”.'],
+    [615, 'står', 'The English starts with the sofa, so use “Soffan står …”. Starting with “I vardagsrummet” puts the room first instead.'],
   ],
 };

@@ -17,8 +17,8 @@ function shuffled(sentence: string) {
     const j = Math.floor(Math.random() * (i + 1));
     [bank[i], bank[j]] = [bank[j], bank[i]];
   }
-  // An accepted alternative is also a solution. Avoid handing either one
-  // to the learner in reading order, even with repeated words.
+  // Avoid starting the bank in either the target order or another natural
+  // reading that could suggest a different structure.
   if (checkSentence(sentence, bank).match !== 'miss') {
     for (let i = 1; i < bank.length; i++) {
       [bank[0], bank[i]] = [bank[i], bank[0]];

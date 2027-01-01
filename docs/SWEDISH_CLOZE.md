@@ -50,12 +50,16 @@ the percentage it earned. At 25% you can look back at one sentence while you
 work on the one for 50%. The list stops at four. Older misses, skips and
 other completed attempts are still available in **Library → Other attempts**.
 
-On **Build a sentence**, read the English and arrange the shuffled Swedish
-words. You choose how to start. Tap a placed word to return it. Once all
-the words are placed, **Check** grades the sentence, plays the Swedish
-example and shows the explanation. Both *Soffan står i vardagsrummet*
-and *I vardagsrummet står soffan* work. The app accepts reviewed
-alternatives, so some valid word orders may still be missing.
+On **Build a sentence**, follow the structure of the English prompt using
+Swedish grammar. “The sofa is in the living room” calls for *Soffan står
+i vardagsrummet*. When the prompt opens with a time or place, put that
+phrase first and the verb second in a Swedish statement.
+
+Tap a placed word to return it. Once all the words are placed, **Check**
+grades the sentence, plays the Swedish example and shows the explanation.
+A reviewed translation with a different structure gets **Different word
+order** feedback and returns to the queue. Only the target order earns
+credit. The feedback list covers common alternatives and may miss others.
 
 A correct answer counts immediately. A miss shows your attempt alongside the
 model and moves the same prompt to the back of the queue without a score
