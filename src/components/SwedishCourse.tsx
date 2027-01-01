@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, CircleUserRound, Layers, Play, RotateCcw, X } from 'lucide-react';
 import type { Role } from '../lib/auth';
-import { dailyGoal, groupHistory, planRound, type Review } from '../lib/cloze';
+import { dailyGoal, groupHistory, planRound, reviewState, type Review } from '../lib/cloze';
 import { advance, newSession, remember, resume, type Session } from '../lib/clozeSession';
 import { studyDay } from '../lib/studyTime';
-import { ChangedReview, rateWord, readReviews, reserve, restoreWord } from '../lib/wordStore';
+import { ChangedReview, practiseWord, rateWord, readReviews, reserve, restoreWord } from '../lib/wordStore';
 import { stopTTS } from '../lib/tts';
 import { firstPractice } from '../lib/personalCourse';
 import { mixedCourse } from '../lib/drills';
@@ -180,9 +180,12 @@ export default function SwedishCourse({ role }: { role: Role }) {
     void save(async () => {
       if (result) setChecked({ result });
       else stopTTS();
-      // Again is an unfinished step. Only a correct answer or an explicit
-      // skip closes the reservation and lets a future review change sentences.
-      const updated = rating === false ? rows : withReview(rows, await rateWord(uid, current, rating));
+      // Only a scheduled success earns this example. Extra practice counts
+      // for today and leaves the exact same prompt open for its due date.
+      const early = reviewState(past).due > studyDay(Date.now());
+      const updated = rating === false ? rows : withReview(rows, rating === true && early
+        ? await practiseWord(uid, current)
+        : await rateWord(uid, current, rating));
       if (updated !== rows) setRows(updated);
       setToday(studyDay(Date.now()));
       const next = advance(round, rating);
@@ -204,7 +207,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
   }
 
   const canPlay = !busy && !error && !!rows && plan.round.length > 0;
-  const pending = rows && view === 'home' && (rows.some(row => row.result === null)
+  const pending = rows && view === 'home' && (plan.interrupted
     || resume(uid, false, words, rows) || resume(uid, true, words, rows));
   const cleared = checked?.next?.index ?? round?.index;
   const history = current ? histories.get(current.word) ?? [] : [];
@@ -273,7 +276,7 @@ export default function SwedishCourse({ role }: { role: Role }) {
         <span className="sc-stamp"><Check size={30}/></span>
         <h1>{metGoal && round.startCount < dailyGoal ? 'Daily goal reached!' : 'Session complete'}</h1>
         <p>{plan.studiedToday} / {dailyGoal} cards today. {plan.extraPractice
-          ? 'Reviews complete. You can practise more with fresh sentences.'
+          ? 'Extra practice keeps the same sentence until your next review.'
           : round.skipped > 0
           ? 'You can restore known cards in the library.'
           : metGoal ? 'Take a break or keep going.' : 'The next scheduled step brings a new sentence.'}</p>

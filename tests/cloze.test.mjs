@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { course } from '../src/data/swedishCourse.ts';
-import { groupHistory, identity, planRound, reviewState, splitSentence } from '../src/lib/cloze.ts';
+import { groupHistory, identity, masteryProgress, planRound, reviewState, splitSentence } from '../src/lib/cloze.ts';
 import { advance, newSession } from '../src/lib/clozeSession.ts';
 
 function attempt(word, revision, result = null, rated_at = null) {
@@ -48,6 +48,8 @@ test('the review ladder follows actual Stockholm review dates, including summer 
   for (const [at, percent, due] of ratings) {
     rows.push(attempt(word, rows.length + 1, true, at));
     assert.deepEqual(reviewState(rows), { percent, due });
+    assert.deepEqual(masteryProgress(rows).levels,
+      rows.slice(0, 4).map((row, i) => ({ percent: 25 * (i + 1), row })));
   }
   const future = planRound([word], rows, '2027-05-03', true);
   assert.equal(future.nextDay, '2027-05-04');
@@ -60,6 +62,27 @@ test('the review ladder follows actual Stockholm review dates, including summer 
   rows.push(attempt(word, 6, false, '2027-05-19T13:00:00Z'));
   assert.equal(planRound([word], rows, '2027-05-19').mastered, 0);
   assert.deepEqual(reviewState(rows), { percent: 0, due: '2027-05-19' });
+  assert.deepEqual(masteryProgress(rows).levels, []);
+});
+
+test('only the sentence that earned each current level appears in its history', () => {
+  const [word] = course;
+  const old = attempt(word, 1, true, '2026-03-24T12:00:00Z');
+  const miss = attempt(word, 2, false, '2026-03-25T12:00:00Z');
+  const first = attempt(word, 3, true, '2026-03-25T13:00:00Z');
+  const known = { ...attempt(word, 4, true, '2026-03-26T12:00:00Z'), skip_state: 'known' };
+  const history = [old, miss, first, known];
+  assert.deepEqual(masteryProgress(history), {
+    percent: 25, due: '2026-03-26', levels: [{ percent: 25, row: first }],
+  });
+  const second = attempt(word, 5, true, '2026-03-27T12:00:00Z');
+  const early = attempt(word, 6, true, '2026-03-30T12:00:00Z');
+  const rows = [old, miss, first, { ...known, skip_state: 'restored' }, second, early, attempt(word, 7)];
+  const saved = structuredClone(rows);
+  assert.deepEqual(masteryProgress(rows), {
+    percent: 50, due: '2026-04-06', levels: [{ percent: 25, row: first }, { percent: 50, row: second }],
+  });
+  assert.deepEqual(rows, saved);
 });
 
 test('a miss is due on that same Stockholm day and the next success starts over at 25%', () => {
@@ -176,7 +199,35 @@ test('two unfinished prompts for different blanks of one sentence resume in sepa
   assert.deepEqual(planRound(pair, pending, '2026-12-30').round, pending.slice(0, 1));
 });
 
-test('extra practice counts once without bringing the next promotion forward or postponing it', () => {
+test('extra practice keeps the same open sentence until its scheduled level is earned', () => {
+  const [word, fresh] = course;
+  const earned = [attempt(word, 1, true, '2026-03-26T09:00:00Z'), attempt(word, 2, true, '2026-03-27T09:00:00Z')];
+  const [prompt] = planRound([word], earned, '2026-03-30').round;
+  assert.equal(planRound([word], [...earned, prompt], '2026-03-30').interrupted, true);
+  const practised = { ...prompt, practised_on: '2026-03-30' };
+  const rows = [...earned, practised];
+  const today = planRound([word], rows, '2026-03-30');
+  assert.equal(today.studiedToday, 1);
+  assert.equal(today.interrupted, false);
+  assert.deepEqual(today.round, []);
+  assert.deepEqual(masteryProgress(rows), masteryProgress(earned));
+  const tomorrow = planRound([word], rows, '2026-03-31');
+  assert.equal(tomorrow.studiedToday, 0);
+  assert.equal(tomorrow.extraPractice, true);
+  assert.equal(tomorrow.interrupted, false);
+  assert.deepEqual(tomorrow.round, [practised]);
+  assert.deepEqual(planRound([word, fresh], rows, '2026-03-31').round, [attempt(fresh, 1), practised]);
+  assert.deepEqual(planRound([word], rows, '2026-03-31', true).round, []);
+  const due = planRound([word], rows, '2026-04-06', true);
+  assert.equal(due.reviews, 1);
+  assert.deepEqual(due.round, [practised]);
+  const passed = { ...due.round[0], result: true, rated_at: '2026-04-06T09:00:00Z' };
+  const completed = [...earned, passed];
+  assert.deepEqual(masteryProgress(completed).levels.at(-1), { percent: 75, row: passed });
+  assert.deepEqual(planRound([word], completed, '2026-05-06', true).round, [attempt(word, 4)]);
+});
+
+test('legacy extra practice counts once without bringing the next promotion forward or postponing it', () => {
   const [word, fresh] = course;
   const rows = [attempt(word, 1, true, '2026-03-26T09:00:00Z'), attempt(word, 2, true, '2026-03-27T09:00:00Z')];
   const day = '2026-03-30';

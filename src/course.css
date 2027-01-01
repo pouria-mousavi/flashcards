@@ -312,6 +312,15 @@ button.sc-pair { width: 100%; color: var(--ink); background: transparent; paddin
 .sc-past { border-top: 2px dashed var(--line); margin-top: 14px; font-size: .9rem; }
 .sc-past summary { cursor: pointer; color: var(--green); font-weight: 700; padding: 12px 0 6px; min-height: 44px; }
 .sc-past section { margin: 14px 0 4px; }
+.sc-level-label {
+  display: inline-block;
+  margin-bottom: 5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font: 700 .8rem/1.45 ui-monospace, Consolas, monospace;
+  color: var(--green);
+  background: var(--wash);
+}
 .sc-past p { margin: 0; }
 .sc-past p + p { color: var(--muted); margin-top: 2px; }
 .sc-actions {

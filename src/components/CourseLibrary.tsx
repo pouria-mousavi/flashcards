@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Search, Volume2 } from 'lucide-react';
 import { course } from '../data/swedishCourse';
 import { fsi } from '../data/swedishFsi';
-import { groupHistory, identity, reviewState } from '../lib/cloze';
+import { groupHistory, identity, masteryProgress } from '../lib/cloze';
 import { drills } from '../lib/drills';
 import { lookup } from '../lib/wordLookup';
 import type { Review } from '../lib/cloze';
@@ -17,10 +17,11 @@ const reference = fsi.map(([sentence, english], index) => ({
   sentence, english, index, search: identity(sentence + ' ' + english),
 }));
 
-function BilingualLine({ sentence, english }: { sentence: string; english: string }) {
+function BilingualLine({ sentence, english, percent }: { sentence: string; english: string; percent?: number }) {
   return (
     <div className="sc-lib-pair">
       <div>
+        {percent !== undefined && <span className="sc-level-label">{percent}%</span>}
         <p lang="sv">{sentence}</p>
         <p lang="en">{english}</p>
       </div>
@@ -60,9 +61,13 @@ export default function CourseLibrary({ rows, onClose, onRestore, busy }: Props)
       const subtitle = pattern
         ? drill ? `${category} · ${drill.tip}` : 'Past practice'
         : glosses.get(key) ?? lookup(key).meaning;
+      const { percent, levels } = masteryProgress(history);
+      const last = history.at(-1)!;
+      const earned = new Set(levels.map(level => level.row.revision));
+      const other = history.filter(row => !earned.has(row.revision)).reverse();
       return {
-        key, title, subtitle, pattern, known: history.at(-1)?.skip_state === 'known',
-        percent: reviewState(history).percent, history: history.reverse(),
+        key, title, subtitle, pattern, last, known: last.skip_state === 'known',
+        percent, levels: levels.reverse(), other,
         search: identity([title, subtitle, ...history.flatMap(row => [row.sentence, row.english])].join(' ')),
       };
     }).sort((a, b) => a.title.localeCompare(b.title, 'sv'));
@@ -128,7 +133,7 @@ export default function CourseLibrary({ rows, onClose, onRestore, busy }: Props)
       {grammar && !total && !query && <p className="sc-lib-empty">Grammar and sentence building cards appear here after you rate them.</p>}
       {total > 0 && (
         <ul className="sc-lib-list">
-          {results.slice(start, start + pageSize).map(item => 'history' in item ? (
+          {results.slice(start, start + pageSize).map(item => 'levels' in item ? (
             <li key={item.key}>
               <details className="sc-lib-entry">
                 <summary>
@@ -141,9 +146,14 @@ export default function CourseLibrary({ rows, onClose, onRestore, busy }: Props)
                 </summary>
                 <div className="sc-lib-history">
                   {item.known && <button className="sc-restore" type="button" disabled={busy}
-                    onClick={() => onRestore(item.history[0])}>Restore to practice</button>}
-                  <h3>Previous sentences</h3>
-                  {item.history.map(row => <BilingualLine key={row.revision} sentence={row.sentence} english={row.english} />)}
+                    onClick={() => onRestore(item.last)}>Restore to practice</button>}
+                  {item.levels.length > 0 && <h3>Completed levels</h3>}
+                  {item.levels.map(({ percent, row }) => <BilingualLine key={row.revision} percent={percent}
+                    sentence={row.sentence} english={row.english} />)}
+                  {item.other.length > 0 && <details className="sc-other">
+                    <summary>Other attempts ({item.other.length})</summary>
+                    {item.other.map(row => <BilingualLine key={row.revision} sentence={row.sentence} english={row.english} />)}
+                  </details>}
                 </div>
               </details>
             </li>

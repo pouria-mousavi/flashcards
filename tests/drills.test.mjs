@@ -133,9 +133,10 @@ test('a shared grammar and vocabulary gap is never repeated under a different ke
   assert.notEqual(blankKey(firstPractice(example.answer, [answered], [])), blankKey(answered));
 });
 
-test('a month with missed days keeps one mixed goal, protects later steps and never reuses a blank', () => {
+test('a month with missed days keeps one mixed goal and only repeats blanks within the same step', () => {
   const rows = [];
   const retired = new Set();
+  let practisedThenDue = 0;
   for (let day = 1; day <= 31; day++) {
     if ([7, 8, 11, 22].includes(day)) continue;
     const date = '2026-12-' + String(day).padStart(2, '0');
@@ -143,9 +144,21 @@ test('a month with missed days keeps one mixed goal, protects later steps and ne
     assert.equal(studiedToday, 0);
     assert.deepEqual(counts(round), [10, 5, 5], date);
     for (const r of round) {
-      assert.ok(!retired.has(blankKey(r)), r.sentence);
-      retired.add(blankKey(r));
-      rows.push(clear(r, date));
+      const history = rows.filter(row => row.word === r.word);
+      const last = history.at(-1);
+      const early = reviewState(history).due > date;
+      if (last?.result === null) {
+        assert.deepEqual(r, last);
+        if (!early) practisedThenDue++;
+      } else {
+        assert.ok(!retired.has(blankKey(r)), r.sentence);
+        retired.add(blankKey(r));
+      }
+      const saved = early ? { ...r, practised_on: date } : clear(r, date);
+      if (last?.result === null) rows[rows.indexOf(last)] = saved;
+      else rows.push(saved);
     }
+    assert.equal(planRound(words, rows, date).studiedToday, 20, date);
   }
+  assert.ok(practisedThenDue > 0, 'At least one early prompt must reach its scheduled review');
 });

@@ -108,7 +108,7 @@
 .sc-lib-empty { text-align: center; padding: 30px 18px; color: var(--muted); }
 .sc-lib-list > li + li,
 .sc-lib-history .sc-lib-pair + .sc-lib-pair { border-top: 1px solid var(--line); }
-.sc-lib-entry summary, .sc-lib-pair {
+.sc-lib-entry > summary, .sc-lib-pair {
   display: flex;
   gap: 12px;
   justify-content: space-between;
@@ -116,11 +116,13 @@
   padding: 14px 10px 14px 17px;
   overflow-wrap: anywhere;
 }
-.sc-lib-entry summary { cursor: pointer; list-style: none; padding-right: 17px; }
-.sc-lib-entry summary::-webkit-details-marker { display: none; }
-.sc-lib-entry summary svg { color: var(--muted); flex-shrink: 0; }
-.sc-lib-entry[open] summary { background: var(--wash); }
-.sc-lib-entry[open] summary svg { transform: rotate(180deg); color: var(--green); }
+.sc-lib-entry > summary { cursor: pointer; list-style: none; padding-right: 17px; }
+.sc-lib-entry > summary::-webkit-details-marker { display: none; }
+.sc-lib-entry > summary svg { color: var(--muted); flex-shrink: 0; }
+.sc-lib-entry[open] > summary { background: var(--wash); }
+.sc-lib-entry[open] > summary svg { transform: rotate(180deg); color: var(--green); }
+.sc-other > summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-size: .9rem; font-weight: 700; color: var(--muted); }
+.sc-lib-pair + .sc-other { border-top: 1px dashed var(--line); }
 .sc-lib-title { flex: 1; min-width: 0; }
 .sc-lib-title strong, .sc-lib-pair p[lang="sv"] { color: var(--ink); font-size: .98rem; font-weight: 700; }
 .sc-lib-title strong { font-weight: 800; letter-spacing: -.02em; }
@@ -142,6 +144,6 @@
 .sc-lib-pager button { color: var(--blue); padding-inline: 5px; }
 .sc-lib button:disabled { opacity: .6; cursor: default; }
 @media (hover: hover) {
-  .sc-lib-entry summary:hover, .sc-lib button:enabled:not(.sc-restore, [aria-pressed="true"]):hover { background: var(--wash); color: var(--green); }
+  .sc-lib-entry > summary:hover, .sc-lib button:enabled:not(.sc-restore, [aria-pressed="true"]):hover { background: var(--wash); color: var(--green); }
   .sc-lib button.sc-restore:enabled:hover { filter: brightness(1.06); }
 }

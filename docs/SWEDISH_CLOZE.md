@@ -30,7 +30,7 @@ Missing a day leaves due dates intact and adds nothing to the next day's goal.
 After due and new targets, **Play** fills open slots with **Extra practice** using
 targets you haven't practised today, starting with the least recently seen.
 These cards count toward the goal. Correct answers before the due date keep the
-same mastery level and review date. **Again** keeps that example open.
+same mastery level, review date and sentence. **Again** keeps that example open.
 An extra card answered on or after its due date counts as a regular review.
 The planner saves the last unused sentence for a scheduled review. For personal
 words and patterns it also protects the examples needed to reach 100% and the first check
@@ -45,7 +45,10 @@ device voice use conversational Swedish for *i morgon* or *imorgon* (*i morron*)
 *någon* (*nån*) and *något* (*nåt*). Displayed and saved sentences keep their spelling.
 Swipe left for **Again** or right for **I knew it**. You can also use the buttons
 or use Space to reveal and the arrow keys to rate. **Previous sentences** stays
-closed until you choose it.
+closed until you choose it. Each completed level has one example labeled with
+the percentage it earned. At 25% you can look back at one sentence while you
+work on the one for 50%. The list stops at four. Older misses, skips and
+other completed attempts are still available in **Library → Other attempts**.
 
 On **Build a sentence**, read the English and the cue. Tap the shuffled
 words in order. Tap a placed word to return it. Once all the words are
@@ -160,12 +163,14 @@ Audio uses the app's existing speech service. No Clozemaster account is linked.
 
 ## Persistence and checks
 
-Apply `swedish_word_reviews`, `swedish_known_and_contexts` and
-`swedish_drill_reviews` in order before serving the client. The separate
+Apply `swedish_word_reviews`, `swedish_known_and_contexts`,
+`swedish_drill_reviews` and `swedish_practice_days` in order before serving the client. The separate
 drill table uses a stable pattern ID so that practising *sin* in a grammar
 exercise never grades the vocabulary word *sin*.
 Supabase reserves one prompt per learner and target before display. **Again**
 reuses that open prompt without adding a grade or another history entry.
+An early success adds a practice day to the same reservation. The server
+records it once per Stockholm day, leaving the prompt open until its review.
 Unfinished prompts keep their sentences after a reload or device switch.
 The browser remembers the order of the queue and the count cleared. A server
 timestamp records a rating once. The database enforces uniqueness per learner, word and

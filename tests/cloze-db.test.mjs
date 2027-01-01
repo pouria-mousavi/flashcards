@@ -33,6 +33,8 @@ before(async () => {
   await db.exec(readFileSync(known, 'utf8'));
   const drills = new URL('../supabase/migrations/20261231185852_swedish_drill_reviews.sql', import.meta.url);
   await db.exec(readFileSync(drills, 'utf8'));
+  const practice = new URL('../supabase/migrations/20270101145527_swedish_practice_days.sql', import.meta.url);
+  await db.exec(readFileSync(practice, 'utf8'));
 });
 
 async function login(uid) {
@@ -41,7 +43,7 @@ async function login(uid) {
 }
 
 beforeEach(async () => {
-  await db.exec('reset role; truncate public.swedish_word_reviews, public.swedish_drill_reviews');
+  await db.exec('reset role; truncate public.swedish_word_reviews, public.swedish_drill_reviews, public.swedish_practice_days');
   await login(owner);
 });
 after(async () => db.close());
@@ -55,6 +57,77 @@ const finish = (result, revision = 1) => db.query(`
   update public.swedish_word_reviews set result = $1
   where word = 'väntar' and revision = $2 returning *
 `, [result, revision]).then(r => r.rows);
+
+const practise = (word = 'väntar', revision = 2) => db.query(`
+  insert into public.swedish_practice_days (word, revision) values ($1, $2)
+  returning *, practised_on = (now() at time zone 'Europe/Stockholm')::date as today
+`, [word, revision]).then(r => r.rows[0]);
+const practiceDays = (word = 'väntar', revision = 2) => db.query(`
+  select * from public.swedish_practice_days where word = $1 and revision = $2 order by practised_on desc
+`, [word, revision]).then(r => r.rows);
+
+test('extra practice records one Stockholm day per open word or drill without grading it', async () => {
+  const drill = 'grammar:verb-on';
+  await reserve();
+  await assert.rejects(practise('väntar', 1), { code: '23514' });
+  await finish(true);
+  await reserve(2, second);
+  await db.query(`
+    insert into public.swedish_drill_reviews (word, revision, sentence, answer, english)
+    values ($1, 2, $2, 'på', $3)
+  `, [drill, ...first]);
+  const drills = () => db.query('select * from public.swedish_drill_reviews').then(r => r.rows);
+  const wordsBefore = await history();
+  const drillsBefore = await drills();
+  // Simulate a previous practice day on the same reservation in the isolated database.
+  await db.exec('reset role');
+  await db.query(`
+    insert into public.swedish_practice_days (user_id, word, revision, practised_on)
+    values ($1, 'väntar', 2, (now() at time zone 'Europe/Stockholm')::date - 1)
+  `, [owner]);
+  await login(owner);
+  for (const word of ['väntar', drill]) {
+    const { today, ...saved } = await practise(word);
+    assert.equal(today, true);
+    assert.equal(saved.user_id, owner);
+    // A retry after a lost response can recover the same success by lookup.
+    await assert.rejects(practise(word), duplicate);
+    const days = await practiceDays(word);
+    assert.deepEqual(days[0], saved);
+    assert.equal(days.length, word === drill ? 1 : 2);
+    await assert.rejects(practise(word, 3), denied);
+  }
+  assert.deepEqual(await history(), wordsBefore);
+  assert.deepEqual(await drills(), drillsBefore);
+  await finish(true, 2);
+  await db.query('update public.swedish_drill_reviews set result = true');
+  for (const word of ['väntar', drill]) await assert.rejects(practise(word), denied);
+});
+
+test('practice days are private and cannot be forged, overwritten or deleted by learners', async () => {
+  await reserve(2);
+  const { today, ...saved } = await practise();
+  assert.equal(today, true);
+  for (const field of ['user_id', 'practised_on']) {
+    await assert.rejects(db.query(`
+      insert into public.swedish_practice_days (word, revision, ${field}) values ('väntar', 2, $1)
+    `, [field === 'user_id' ? friend : '2000-01-01']), denied);
+  }
+  await assert.rejects(db.query('update public.swedish_practice_days set revision = 3'), denied);
+  await assert.rejects(db.query('delete from public.swedish_practice_days'), denied);
+  await login('');
+  await assert.rejects(practise(), denied);
+  await assert.rejects(practiceDays(), denied);
+  for (const id of [unapproved, friend]) {
+    await login(id);
+    assert.deepEqual(await practiceDays(), []);
+    await assert.rejects(practise(), denied);
+  }
+  await reserve(2);
+  assert.equal((await practise()).user_id, friend);
+  await login(owner);
+  assert.deepEqual(await practiceDays(), [saved]);
+});
 
 test('rules have their own private review history, independent of the example word', async () => {
   const insert = (key, revision = 1, pair = first) => db.query(`

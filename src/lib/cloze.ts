@@ -18,6 +18,8 @@ export type Review = Sentence & {
   result: boolean | null;
   rated_at: string | null;
   skip_state?: 'known' | 'restored' | null;
+  // Latest day of optional practice on this same reservation, if any.
+  practised_on?: string;
 };
 
 export const intervals = [0, 1, 10, 30, 180] as const;
@@ -50,8 +52,10 @@ export function wordIndex(sentence: string, word: string) {
   throw new Error('The answer is missing from this sentence.');
 }
 
-export function reviewState(history: Review[]) {
-  let step = 0;
+// The meter and its examples must come from the same scheduled successes.
+// The revision number also counts legacy misses, skips and early practice.
+export function masteryProgress(history: Review[]) {
+  const levels: { percent: number; row: Review }[] = [];
   let due = '';
   for (const row of history) {
     if (row.result === null || !row.rated_at || row.skip_state) continue;
@@ -59,12 +63,20 @@ export function reviewState(history: Review[]) {
     // Historical misses still reset mastery. New Again taps leave the prompt
     // open. Only a completed review on or after its due day advances the step.
     if (row.result && day < due) continue;
-    step = row.result ? Math.min(step + 1, intervals.length - 1) : 0;
+    if (!row.result) levels.length = 0;
+    else if (levels.length < intervals.length - 1) {
+      levels.push({ percent: (levels.length + 1) * 25, row });
+    }
     const date = new Date(day);
-    date.setUTCDate(date.getUTCDate() + intervals[step]);
+    date.setUTCDate(date.getUTCDate() + intervals[levels.length]);
     due = date.toISOString().slice(0, 10);
   }
-  return { percent: step * 25, due };
+  return { percent: levels.length * 25, due, levels };
+}
+
+export function reviewState(history: Review[]) {
+  const { percent, due } = masteryProgress(history);
+  return { percent, due };
 }
 
 export function groupHistory(rows: Review[]) {
@@ -84,12 +96,18 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
   const shownToday = new Set<string>();
   const seenBlanks = new Set(rows.map(blankKey));
   for (const row of rows) {
+    if (row.practised_on === day) {
+      studied.add(row.word);
+      shownToday.add(identity(row.sentence));
+    }
     if (row.rated_at && studyDay(Date.parse(row.rated_at)) === day) {
       shownToday.add(identity(row.sentence));
       if (row.result === true && !row.skip_state) studied.add(row.word);
     }
   }
-  type Candidate = { word: Word; used: Set<string>; revision: number; due: string; last: string };
+  type Candidate = { word: Word; due: string; last: string } & (
+    { prompt: Review } | { used: Set<string>; revision: number }
+  );
   const ready: Candidate[] = [];
   const fresh: Candidate[] = [];
   const optional: Candidate[] = [];
@@ -110,6 +128,13 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
     if (state.percent === 100) mastered++;
     const early = state.due > day;
     if (early && (!nextDay || state.due < nextDay)) nextDay = state.due;
+    // A successful warm-up leaves this level's prompt reserved. Put it back
+    // among optional cards until due, without treating it as interrupted work.
+    if (last?.result === null && last.practised_on) {
+      if (early && (reviewOnly || studied.has(word.key))) continue;
+      (early ? optional : ready).push({ word, prompt: last, due: state.due, last: last.practised_on });
+      continue;
+    }
     // An interrupted prompt is the same attempt, even after a device switch.
     if (last?.result === null) {
       paused.push(last);
@@ -160,7 +185,9 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
   // The daily target is a milestone, never a reason to interrupt a session.
   // Pending attempts always keep their place. Each category uses its due
   // work, new targets, then safe extra practice before giving up slots.
-  function addCandidate({ word, used, revision }: Candidate) {
+  function addCandidate(candidate: Candidate) {
+    if ('prompt' in candidate) return include(candidate.prompt);
+    const { word, used, revision } = candidate;
     const available = (s: Sentence) => !used.has(identity(s.sentence)) && !inRound.has(identity(s.sentence))
       && !seenBlanks.has(blankKey(s));
     // A sibling blank is more useful on another day. Allow it sooner only if
@@ -192,7 +219,7 @@ export function planRound(words: Word[], rows: Review[], day: string, reviewOnly
     }
   }
   return {
-    round, studiedToday: studied.size, known,
+    round, studiedToday: studied.size, known, interrupted: paused.length > 0,
     reviews: ready.length + pausedReviews.size, extraPractice,
     started: groups.size, mastered, depleted, nextDay,
   };

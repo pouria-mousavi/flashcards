@@ -7,6 +7,7 @@ import { createElement, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { course } from '../src/data/swedishCourse.ts';
 import { splitSentence } from '../src/lib/cloze.ts';
+import { studyDay } from '../src/lib/studyTime.ts';
 import { drills } from '../src/lib/drills.ts';
 import { sentenceWords } from '../src/lib/sentenceCheck.ts';
 
@@ -39,6 +40,14 @@ const storage = {
     rows.push({ ...attempt });
     return { ...attempt };
   },
+  async practiseWord(uid, attempt) {
+    assert.equal(uid, role.userId);
+    const row = rows.find(r => r.word === attempt.word && r.revision === attempt.revision);
+    assert.equal(row.result, null);
+    assert.equal(row.sentence, attempt.sentence);
+    row.practised_on = studyDay(Date.now());
+    return { ...row };
+  },
   async rateWord(uid, attempt, result) {
     assert.equal(uid, role.userId);
     if (storage.failNextRating) throw new Error('test failure');
@@ -66,7 +75,7 @@ const bundle = await build({
   bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', jsx: 'automatic',
   plugins: [{ name: 'offline', setup(build) {
     const mock = (filter, contents) => build.onLoad({ filter }, () => ({ contents, loader: 'js' }));
-    mock(/[\\/]lib[\\/]wordStore\.ts$/, 'export class ChangedReview extends Error {} export const {readReviews,reserve,rateWord,restoreWord} = testStore;');
+    mock(/[\\/]lib[\\/]wordStore\.ts$/, 'export class ChangedReview extends Error {} export const {readReviews,reserve,practiseWord,rateWord,restoreWord} = testStore;');
     mock(/[\\/]lib[\\/]studySync\.ts$/, 'export const syncStudyTime = async () => {};');
     mock(/[\\/]lib[\\/]tts\.ts$/, 'export const {playTTS, stopTTS} = testStore;');
     mock(/[\\/]components[\\/]AccountPanel\.tsx$/, 'export default function AccountPanel() {return null;}');
@@ -412,6 +421,55 @@ test('a later-stage miss keeps the same sentence and mastery until that step is 
   assert.equal(host.querySelectorAll('.sc-lib-pair').length, 4);
 });
 
+test('redan at 25% shows one earned example and at 50% shows two, with the old miss only in the library', async () => {
+  const word = course.find(w => w.key === 'redan');
+  const example = text => word.sentences.find(s => s.sentence === text);
+  const past = days => new Date(Date.now() - days * 86400000).toISOString();
+  rows.push(
+    { ...example('Är vi redan framme?'), word: word.key, revision: 1, rated_at: past(15), result: false },
+    { ...example('Jag har redan ätit frukost.'), word: word.key, revision: 2, rated_at: past(15), result: true },
+    { ...example('Hon kan redan läsa på svenska.'), word: word.key, revision: 3, rated_at: null, result: null },
+  );
+  const original = structuredClone(rows);
+  await mount();
+  await tap(button('Review'));
+  for (const grade of ['Again', 'I knew it']) {
+    checkCount(0, 1);
+    await tap(checkPrompt(original[2]));
+    assert.equal(host.querySelector('.sc-mastery').textContent, '25%');
+    const details = host.querySelector('.sc-past');
+    assert.equal(details.open, false);
+    assert.equal(details.querySelector('summary').textContent, 'Previous sentences (1)');
+    await tap(details.querySelector('summary'));
+    assert.equal(details.open, true);
+    assert.equal(details.querySelector('.sc-level-label').textContent, '25%');
+    assert.equal(details.querySelector('[lang="sv"]').textContent, rows[1].sentence);
+    assert.ok(!details.textContent.includes(rows[0].sentence));
+    assert.ok(!details.textContent.includes(rows[2].sentence));
+    assert.deepEqual(rows, original);
+    await tap(button(grade));
+  }
+  await tap(button('Back home'));
+  await tap(host.querySelector('.sc-browse'));
+  await tap(host.querySelector('.sc-lib-entry > summary'));
+  assert.equal(host.querySelector('.sc-lib-level').textContent, '50%');
+  assert.deepEqual([...host.querySelectorAll('.sc-lib-history > .sc-lib-pair .sc-level-label')]
+    .map(label => label.textContent), ['50%', '25%']);
+  const other = host.querySelector('.sc-other');
+  assert.equal(other.open, false);
+  await tap(other.querySelector('summary'));
+  assert.equal(other.querySelector('[lang="sv"]').textContent, rows[0].sentence);
+  await unmount();
+  rows[2].rated_at = past(12);
+  await mount();
+  await tap(button('Review'));
+  await tap(button('Flip card'));
+  assert.equal(host.querySelector('.sc-mastery').textContent, '50%');
+  assert.equal(host.querySelector('.sc-past summary').textContent, 'Previous sentences (2)');
+  assert.deepEqual([...host.querySelectorAll('.sc-past [lang="sv"]')].map(p => p.textContent),
+    [rows[2].sentence, rows[1].sentence]);
+});
+
 test('the screenshot example explains the actual phrase, and a one-card Review must clear its miss', async () => {
   const word = course.find(w => w.key === 'redan');
   const example = word.sentences.find(s => s.sentence === 'Är vi redan framme?');
@@ -424,13 +482,8 @@ test('the screenshot example explains the actual phrase, and a one-card Review m
   await tap(button('Flip card'));
   assert.match(host.querySelector('.sc-note').textContent, /redan framme/i);
   assert.doesNotMatch(host.querySelector('.sc-note').textContent, /har redan ätit/i);
-  const details = host.querySelector('details');
-  assert.equal(details.open, false);
-  await tap(details.querySelector('summary'));
-  assert.equal(details.open, true);
-  assert.ok(details.textContent.includes(rows[0].sentence));
-  assert.ok(details.textContent.includes(rows[0].english));
-  assert.ok(!details.textContent.includes(example.sentence));
+  assert.equal(host.querySelector('.sc-mastery').textContent, '0%');
+  assert.equal(host.querySelector('.sc-past'), null);
   assert.equal(host.querySelector('.sc-sentence').textContent, 'Är vi redan framme?');
   await tap(button('Again'));
   assert.equal(host.querySelector('.sc-finish'), null);
@@ -439,7 +492,7 @@ test('the screenshot example explains the actual phrase, and a one-card Review m
   assert.equal(rows.length, 2);
   assert.equal(rows[1].result, null);
   await tap(button('Flip card'));
-  assert.equal(host.querySelector('details').open, false);
+  assert.equal(host.querySelector('.sc-past'), null);
   assert.equal(host.querySelector('.sc-sentence').textContent, example.sentence);
   assert.match(host.querySelector('.sc-note').textContent, /redan framme/i);
   await tap(button('Known'));
@@ -587,12 +640,17 @@ test('a quiet day offers extra practice under Play without opening Review', asyn
   await tap(button('Play'));
   assert.equal(host.querySelector('.sc-meta .sc-label').textContent, 'Extra practice');
   assert.equal(host.querySelector('.sc-mastery').textContent, '50%');
+  const extra = rows.at(-1);
   await tap(button('Flip card'));
   await tap(button('I knew it'));
-  await tap(host.querySelector('[aria-label="Leave session"]'));
+  assert.equal(extra.result, null);
+  assert.equal(extra.practised_on, studyDay(Date.now()));
+  await unmount();
+  await mount();
   assert.equal(button('Review').disabled, true);
   assert.match(host.textContent, /1 \/ 20 cards today/);
   await tap(button('Continue'));
+  checkCount(1);
   const missed = { ...rows.at(-1) };
   await tap(button('Flip card'));
   await tap(button('Again'));
@@ -613,6 +671,24 @@ test('a quiet day offers extra practice under Play without opening Review', asyn
   await tap(button('I knew it'));
   await tap(button('Back home'));
   assert.equal(button('Review').disabled, true);
+  assert.match(host.textContent, /20 \/ 20 cards today/);
+  assert.equal(button('Continue'), undefined);
+  assert.equal(rows.filter(row => row.practised_on && row.result === null).length, 20);
+  await unmount();
+  // Simulate arriving at the scheduled review in the isolated store.
+  for (const row of rows.filter(r => r.word === extra.word)) {
+    if (row.result) row.rated_at = new Date(Date.now() - (20 - row.revision * 2) * 86400000).toISOString();
+    else row.practised_on = studyDay(Date.now() - 3 * 86400000);
+  }
+  await mount();
+  await tap(button('Review'));
+  checkCount(0, 1);
+  await tap(checkPrompt(extra));
+  assert.equal(host.querySelector('.sc-sentence').textContent, extra.sentence);
+  assert.equal(host.querySelector('.sc-past summary').textContent, 'Previous sentences (2)');
+  await tap(button('I knew it'));
+  assert.equal(extra.result, true);
+  assert.equal(rows.filter(r => r.word === extra.word).length, 3);
 });
 
 function openDrill(word, index = 0) {

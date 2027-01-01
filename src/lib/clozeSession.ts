@@ -66,7 +66,8 @@ export function resume(uid: string, reviewOnly: boolean, words: Map<string, Word
       const last = entries.at(-1);
       if (i < index) {
         const rated = entries.find(r => r.revision === revision);
-        if (!rated || rated.result === null || rated.sentence !== sentence) return;
+        // Extra practice clears a session slot but keeps the level open.
+        if (!rated || (rated.result === null && !rated.practised_on) || rated.sentence !== sentence) return;
         // Older saved sessions appended a new revision on every miss.
         // Discard those closed misses from the counter, leaving their queued
         // replacements and the original server history untouched.

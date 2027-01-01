@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCheck, CircleCheck, FlipHorizontal, Plus, RotateCcw, Volume2, X } from 'lucide-react';
-import { reviewState, splitSentence, type Review, type Word } from '../lib/cloze';
+import { masteryProgress, reviewState, splitSentence, type Review, type Word } from '../lib/cloze';
 import { sentenceNote } from '../lib/sentenceNote';
 import { playTTS, stopTTS } from '../lib/tts';
 import { isWord, lookup, tokenize } from '../lib/wordLookup';
@@ -88,7 +88,7 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
   const note = word.kind ? exercise?.note : back && (detail?.note ?? sentenceNote(word, current));
   const gesture = useRef<{ x: number; y: number; id: number } | null>(null);
   const dragged = useRef(false);
-  const prior = reviewState(past);
+  const prior = masteryProgress(past);
   const { due } = prior;
   const { percent } = graded ? reviewState([...past, graded]) : prior;
   const early = due > today;
@@ -229,10 +229,11 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
         </div>
         {note && <p className="sc-note">{note}</p>}
       </>}
-      {past.length > 0 && <details className="sc-past">
-        <summary>Previous sentences ({past.length})</summary>
-        {[...past].reverse().map(item => <section key={item.revision}>
-          <p lang="sv">{item.sentence}</p><p>{item.english}</p>
+      {prior.levels.length > 0 && <details className="sc-past">
+        <summary>Previous sentences ({prior.levels.length})</summary>
+        {[...prior.levels].reverse().map(({ percent, row }) => <section key={row.revision}>
+          <span className="sc-level-label">{percent}%</span>
+          <p lang="sv">{row.sentence}</p><p lang="en">{row.english}</p>
         </section>)}
       </details>}
     </div>}
