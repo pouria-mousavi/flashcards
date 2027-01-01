@@ -10,15 +10,15 @@ export type Drill = {
   title: string;
   unit: number;
   level: 1 | 2;
-  // Swedish with one [focus], English, explanation, optional transformation
-  items: [string, string, string, string?][];
+  // Swedish with one [focus], English and the explanation shown after answering.
+  items: [string, string, string][];
 };
 
 function compile(kind: NonNullable<Word['kind']>, drill: Drill): Word {
   const key = kind + ':' + drill.id;
-  const sentences: Word['sentences'] = drill.items.map(([text, english, note, cue]) => {
+  const sentences: Word['sentences'] = drill.items.map(([text, english, note]) => {
     const [, answer] = text.match(/\[([^\]]+)\]/)!;
-    return { sentence: text.replace('[' + answer + ']', answer), english, answer, note, cue };
+    return { sentence: text.replace('[' + answer + ']', answer), english, answer, note };
   });
   // Alternate a verbatim FSI example with variations on the same pattern.
   // Only the prompt is persisted. Rejoin notes by sentence on resume.

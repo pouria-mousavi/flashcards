@@ -30,18 +30,35 @@ test('all tile exercises accept the model and only authored variants with the sa
   for (const [model, alternatives] of Object.entries(sentenceOrders)) {
     const task = builders.find(row => row.sentence === model);
     assert.ok(task, model);
-    const start = task.cue.match(/(?:Begin|Start) with “([^”]+)”/i)?.[1];
+    const orders = new Set([lower(model).join(' ')]);
     for (const variant of alternatives) {
       assert.deepEqual(lower(variant).sort(), lower(model).sort());
       assert.equal(checkSentence(model, sentenceWords(variant)).match, 'alternative');
-      if (start) assert.ok(variant.startsWith(start), variant);
+      const order = lower(variant).join(' ');
+      assert.ok(!orders.has(order), variant);
+      orders.add(order);
     }
   }
-  assert.equal(checkSentence('Igår bakade jag hemma.', ['jag', 'bakade', 'hemma', 'igår']).match, 'miss');
   assert.equal(checkSentence('Han är här.', ['han', 'ar', 'här']).match, 'miss');
 });
 
-test('all practice examples have one exact focus, explanations, lookup and a usable cue for building', () => {
+test('sentence building accepts different openings while checking verb position and meaning', () => {
+  for (const [model, valid, invalid] of [
+    ['Soffan står i vardagsrummet.', 'I vardagsrummet står soffan.', 'I vardagsrummet soffan står.'],
+    ['Igår bakade jag hemma.', 'Jag bakade hemma igår.', 'Igår jag bakade hemma.'],
+    ['Jag ser dig.', 'Dig ser jag.', 'Jag dig ser.'],
+    ['Jag vet att du inte är hemma.', 'Att du inte är hemma vet jag.', 'Jag vet att du är inte hemma.'],
+    ['Jag tvättade mig innan jag klädde mig.', 'Innan jag klädde mig tvättade jag mig.',
+      'Jag klädde mig innan jag tvättade mig.'],
+  ]) {
+    assert.equal(checkSentence(model, sentenceWords(model)).match, 'exact');
+    assert.equal(checkSentence(model, sentenceWords(valid)).match, 'alternative', valid);
+    assert.equal(checkSentence(model, sentenceWords(invalid)).match, 'miss', invalid);
+  }
+  assert.equal(checkSentence('Bor du här?', ['du', 'bor', 'här']).match, 'miss');
+});
+
+test('all examples have one exact focus, explanations and lookup, with no cues on builders', () => {
   const unique = new Set();
   assert.equal(drills.size, grammarPractice.length + sentencePractice.length);
   for (const [key, word] of drills) {
@@ -54,7 +71,7 @@ test('all practice examples have one exact focus, explanations, lookup and a usa
       assert.ok(row.note && row.english && !row.sentence.match(/[[\]]/));
       assert.ok(!unique.has(identity(row.sentence)), row.sentence);
       unique.add(identity(row.sentence));
-      if (word.kind === 'sentence') assert.ok(row.cue && !row.cue.includes(row.sentence), row.sentence);
+      if (word.kind === 'sentence') assert.equal(row.cue, undefined, row.sentence);
       else assert.ok(!tokenize(a + ' ' + b).some(w => w.toLowerCase() === row.answer.toLowerCase()), row.sentence);
       for (const w of tokenize(row.sentence).filter(isWord)) assert.ok(lookup(w).learnable, w);
     }

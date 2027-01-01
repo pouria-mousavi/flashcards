@@ -152,8 +152,7 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
   if (building && !checked) {
     return <article className="sc-card sc-build">
       {meta}
-      <SentenceTiles sentence={current.sentence} english={current.english}
-        cue={exercise?.cue ?? 'Build the Swedish sentence.'} busy={busy}
+      <SentenceTiles sentence={current.sentence} english={current.english} busy={busy}
         onCheck={result => {
           if (busy || revealed.current) return;
           revealed.current = true;
@@ -203,7 +202,7 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
         </div> : <button className="sc-pair" type="button" aria-describedby="flip-hint">
           <span lang="sv" className="sc-sentence">{before}<span className="sc-gap" role="img" aria-label="blank" />{after}</span>
           <span className="sc-translation">{current.english}</span>
-          {exercise?.cue && <span className="sc-builder-cue">{exercise.cue}</span>}
+          {exercise?.cue && <span className="sc-grammar-context">{exercise.cue}</span>}
         </button>}
       </div>
       {back || building ? (
@@ -222,7 +221,8 @@ export default function ClozeCard({ word, current, today, past, busy, onRate, wo
         busy={busy} wordStatus={wordStatus} onLearn={onLearn} onClose={closeLookup}/> : <>
         <div className="sc-meaning">
           {word.kind ? <div><strong>{word.gloss}</strong>
-            <span>{exercise?.fsi ? 'FSI example' : 'Practice for ' + word.tip}</span></div>
+            <span>{checked?.match === 'alternative' ? 'About the example above'
+              : exercise?.fsi ? 'FSI example' : 'Practice for ' + word.tip}</span></div>
             : <div><strong lang="sv">{current.word}</strong><span>{detail?.meaning ?? word.gloss}</span></div>}
           {!building && <button type="button" className="sc-known" disabled={busy} onClick={() => onRate('known')}
             title={word.kind ? 'Skip this pattern until you restore it in Grammar' : 'Skip this word until you restore it in My words'}><CheckCheck size={16}/>Known</button>}

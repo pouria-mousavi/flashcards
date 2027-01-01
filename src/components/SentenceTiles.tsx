@@ -6,7 +6,6 @@ import '../tiles.css';
 interface Props {
   sentence: string;
   english: string;
-  cue: string;
   busy: boolean;
   onCheck: (result: SentenceResult) => void;
 }
@@ -29,7 +28,7 @@ function shuffled(sentence: string) {
   return bank;
 }
 
-export default function SentenceTiles({ sentence, english, cue, busy, onCheck }: Props) {
+export default function SentenceTiles({ sentence, english, busy, onCheck }: Props) {
   const [bank] = useState(() => shuffled(sentence));
   // Indices refer to the shuffled bank. Repeated words have independent slots.
   const [order, setOrder] = useState<number[]>([]);
@@ -39,10 +38,7 @@ export default function SentenceTiles({ sentence, english, cue, busy, onCheck }:
 
   return <>
     <div className="sc-builder">
-      <div className="sc-builder-prompt">
-        <span className="sc-builder-english" lang="en">{english}</span>
-        <span className="sc-builder-cue">{cue}</span>
-      </div>
+      <div className="sc-builder-prompt" lang="en">{english}</div>
       <div ref={bankRef} className="sc-tile-bank" role="group" aria-label="Swedish words to add">
         {bank.map((word, index) => {
           const used = order.includes(index);

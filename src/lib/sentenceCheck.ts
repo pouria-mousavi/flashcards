@@ -23,7 +23,9 @@ function matches(attempt: string[], sentence: string) {
 }
 
 export function checkSentence(sentence: string, tiles: string[]): SentenceResult {
-  const match = matches(tiles, sentence) ? 'exact'
-    : sentenceOrders[sentence]?.some(option => matches(tiles, option)) ? 'alternative' : 'miss';
-  return { match, attempt: tiles.join(' ') };
+  if (matches(tiles, sentence)) return { match: 'exact', attempt: sentence };
+  // Show the accepted order with its normal capitalization and punctuation.
+  const alternative = sentenceOrders[sentence]?.find(option => matches(tiles, option));
+  if (alternative) return { match: 'alternative', attempt: alternative };
+  return { match: 'miss', attempt: tiles.join(' ') };
 }

@@ -50,12 +50,12 @@ the percentage it earned. At 25% you can look back at one sentence while you
 work on the one for 50%. The list stops at four. Older misses, skips and
 other completed attempts are still available in **Library → Other attempts**.
 
-On **Build a sentence**, read the English and the cue. Tap the shuffled
-words in order. Tap a placed word to return it. Once all the words are
-placed, **Check** grades the sentence, plays the Swedish and shows the
-explanation. The app accepts the example and reviewed variations that
-follow the cue. A cue such as “Start with Igår” requires that opening.
-Other valid Swedish orders may still be missing from the list.
+On **Build a sentence**, read the English and arrange the shuffled Swedish
+words. You choose how to start. Tap a placed word to return it. Once all
+the words are placed, **Check** grades the sentence, plays the Swedish
+example and shows the explanation. Both *Soffan står i vardagsrummet*
+and *I vardagsrummet står soffan* work. The app accepts reviewed
+alternatives, so some valid word orders may still be missing.
 
 A correct answer counts immediately. A miss shows your attempt alongside the
 model and moves the same prompt to the back of the queue without a score
@@ -126,7 +126,7 @@ the app's starting estimate. The FSI unit numbers group related topics and
 do not certify a CEFR level. The 32 grammar and 25 sentence-building patterns
 each start with a Swedish and English example from the FSI library where
 that prompt is unused. There are 104 direct examples and 684 original
-variations. The explanations and transformation cues are written
+variations. The explanations and grammar context are written
 for this app. See [FSI word order practice](https://s3.amazonaws.com/101languages/swedish/FSI/Swedish-Basic_Text.pdf#page=194)
 and [prepositions](https://s3.amazonaws.com/101languages/swedish/FSI/Swedish-Basic_Text.pdf#page=416).
 

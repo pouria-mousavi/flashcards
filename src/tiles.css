@@ -18,15 +18,12 @@
   background: transparent;
   color: var(--ink);
   text-wrap: balance;
-}
-.sc-builder-english {
-  display: block;
   font-size: clamp(1.3rem, 5.3vw, 1.9rem);
   line-height: 1.3;
   font-weight: 800;
   letter-spacing: -.025em;
 }
-.sc-builder-cue {
+.sc-grammar-context {
   display: block;
   font-size: .99rem;
   line-height: 1.5;

@@ -121,7 +121,8 @@ function checkPrompt(row) {
   const face = host.querySelector('.sc-face, .sc-builder');
   assert.ok(face);
   if (row.word.startsWith('sentence:')) {
-    assert.ok(face.querySelector('.sc-builder-cue')?.textContent);
+    assert.equal(face.querySelector('.sc-builder-prompt').textContent, row.english);
+    assert.equal(face.querySelector('.sc-builder-cue, .sc-grammar-context, .sc-note'), null);
     assert.ok(button('Check')?.disabled);
     assert.equal(button('Show words'), undefined);
     assert.equal(button('Flip card'), undefined);
@@ -742,11 +743,34 @@ test('tiles handle repeated words, undo, immediate grading, audio and lookup wit
   checkCount(1);
 });
 
-test('a different order that violates the cue automatically requeues, even if leaving on feedback', async () => {
+test('the sofa prompt gives no starting word and accepts the room first, including after a reload', async () => {
+  const row = openDrill('sentence:place-or-move');
+  assert.equal(row.sentence, 'Soffan står i vardagsrummet.');
+  await mount();
+  await tap(button('Continue'));
+  checkPrompt(row);
+  await unmount();
+  await mount();
+  await tap(button('Continue'));
+  const face = checkPrompt(row);
+  assert.equal(face.querySelector('.sc-builder-prompt').textContent, 'The sofa is in the living room.');
+  assert.doesNotMatch(host.textContent, /begin with|start with|describe its position/i);
+  assert.equal(clips.length, 0);
+  await arrange(['i', 'vardagsrummet', 'står', 'soffan']);
+  assert.doesNotMatch(host.textContent, /begin with|start with|describe its position/i);
+  await tap(button('Check'));
+  assert.equal(host.querySelector('.sc-tile-feedback').dataset.match, 'true');
+  assert.equal(host.querySelector('.sc-tile-feedback [lang="sv"]').textContent, 'I vardagsrummet står soffan.');
+  assert.match(host.querySelector('.sc-note').textContent, /right after the first phrase/);
+  assert.equal(row.result, true);
+  checkCount(1);
+});
+
+test('incorrect verb placement automatically requeues, even if leaving on feedback', async () => {
   const row = openDrill('sentence:past-time', 1);
   await mount();
   await tap(button('Continue'));
-  await arrange(['jag', 'bakade', 'hemma', 'igår']);
+  await arrange(['igår', 'jag', 'bakade', 'hemma']);
   await tap(button('Check'));
   assert.match(host.querySelector('.sc-tile-feedback').textContent, /Your order/);
   assert.match(host.querySelector('.sc-tile-feedback').textContent, /Not quite/);
